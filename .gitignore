@@ -1,0 +1,5 @@
+# Dati personali e backup: non pubblicare nel repository
+data/
+*.csv
+*Backup*.json
+.DS_Store
