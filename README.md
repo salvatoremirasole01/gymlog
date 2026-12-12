@@ -2,6 +2,15 @@
 
 Applicazione web statica per registrare gli allenamenti A-D, consultare lo storico e gestire backup JSON/CSV.
 
+## Versione 1.2
+
+- Più schede salvate, ciascuna con 2-6 giornate (per esempio A-B-C oppure A-B-C-D)
+- Editor per creare, duplicare, modificare, archiviare e attivare schede
+- Esercizi con obiettivo serie/reps e recupero modificabile
+- Settimane indipendenti per ogni scheda e storico separato per scheda
+- Recap PDF settimanale, mensile e annuale con riepilogo, progressi e dettaglio sessioni
+- Backup JSON con schede e allenamenti; importazione compatibile con i backup precedenti
+
 ## Versione 1.1
 
 - Timer di recupero ancorato all'orologio reale, con beep ad app aperta
