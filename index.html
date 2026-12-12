@@ -202,7 +202,7 @@
 <header>
   <div>
     <h1>GymLog <span id="saveStatus" class="status-badge"></span></h1>
-    <small>Allenamenti • IndexedDB</small>
+    <small>Allenamenti • IndexedDB • v1.1</small>
   </div>
   <button id="timerBtn" class="timer-pill" onclick="toggleTimer()">⏱ 1:30</button>
 </header>
@@ -313,7 +313,12 @@ let currentDay = "B";
 let allWorkouts = [];
 let timerInt = null;
 let timerSec = 90;
+let timerEndAt = null;
+let timerAudioCtx = null;
 let autoSaveTimer = null;
+let touchedExercises = new Set();
+let formWeek = null;
+let formDay = null;
 
 function openDB() {
   return new Promise((resolve, reject) => {
@@ -354,8 +359,47 @@ function dbDelete(id) {
   });
 }
 
+function localDateString(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(date);
+  const value = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${value.year}-${value.month}-${value.day}`;
+}
+
+function normalizeImportedWorkouts(data) {
+  if (!Array.isArray(data)) throw new Error("Il backup deve contenere una lista di sessioni.");
+  if (data.length === 0) throw new Error("Il backup non contiene sessioni.");
+  const ids = new Set();
+  return data.map((w, index) => {
+    const label = `Sessione ${index + 1}`;
+    if (!w || typeof w !== "object" || Array.isArray(w)) throw new Error(`${label}: formato non valido.`);
+    const week = Number(w.week);
+    const day = String(w.day || "").toUpperCase();
+    const date = String(w.date || "");
+    const id = String(w.id || `w${week}-${day}`);
+    if (!Number.isInteger(week) || week < 1 || week > 52) throw new Error(`${label}: settimana non valida.`);
+    if (!["A", "B", "C", "D"].includes(day)) throw new Error(`${label}: allenamento non valido.`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T12:00:00Z`))) throw new Error(`${label}: data non valida.`);
+    if (!id || ids.has(id)) throw new Error(`${label}: identificativo mancante o duplicato nel file.`);
+    ids.add(id);
+    if (!Array.isArray(w.exercises)) throw new Error(`${label}: esercizi mancanti.`);
+    const exercises = w.exercises.map((e, exIndex) => {
+      if (!e || typeof e !== "object" || !String(e.name || "").trim()) throw new Error(`${label}, esercizio ${exIndex + 1}: nome mancante.`);
+      return {
+        name: String(e.name).trim(),
+        kg: String(e.kg ?? "").trim(),
+        reps: String(e.reps ?? "").trim(),
+        rpe: String(e.rpe ?? "").trim(),
+        note: String(e.note ?? "").trim()
+      };
+    });
+    return { id, week, day, date, exercises };
+  });
+}
+
 async function init() {
-  document.getElementById("dateInput").value = new Date().toISOString().slice(0, 10);
+  document.getElementById("dateInput").value = localDateString();
   await openDB();
   let existing = await dbGetAll();
   if (existing.length === 0) {
@@ -387,17 +431,20 @@ function selectDay(day) {
 
 function renderForm() {
   const week = parseInt(document.getElementById("weekInput").value, 10) || 1;
+  formWeek = week;
+  formDay = currentDay;
+  touchedExercises = new Set();
   const current = getCurrentSession(week, currentDay);
   const prevSession = getPreviousSession(week, currentDay);
-  if (current && current.date) document.getElementById("dateInput").value = current.date;
+  document.getElementById("dateInput").value = current && current.date ? current.date : localDateString();
 
   const cont = document.getElementById("exercisesContainer");
   cont.innerHTML = "";
   TEMPLATES[currentDay].forEach((ex, idx) => {
-    const curEx = current ? (current.exercises.find(e => e.name === ex.name) || current.exercises[idx]) : null;
-    const prevEx = prevSession ? (prevSession.exercises.find(e => e.name === ex.name) || prevSession.exercises[idx]) : null;
+    const curEx = current ? (current.exercises.find(e => e.name === ex.name) || null) : null;
+    const prevEx = prevSession ? (prevSession.exercises.find(e => e.name === ex.name) || null) : null;
     const prevText = prevEx
-      ? `Ultima volta (Sett. ${prevSession.week}): <strong>${prevEx.kg || "-"} kg</strong> • <strong>${prevEx.reps || "-"}</strong> • Fatica <strong>${prevEx.rpe || "-"}</strong>${prevEx.note ? "<br><span style='color:#94a3b8'>" + prevEx.note + "</span>" : ""}`
+      ? `Ultima volta (Sett. ${prevSession.week}): <strong>${escapeHtml(prevEx.kg || "-")} kg</strong> • <strong>${escapeHtml(prevEx.reps || "-")}</strong> • Fatica <strong>${escapeHtml(prevEx.rpe || "-")}</strong>${prevEx.note ? "<br><span style='color:#94a3b8'>" + escapeHtml(prevEx.note) + "</span>" : ""}`
       : "Nessun dato precedente";
 
     const kgVal = curEx ? (curEx.kg || "") : (prevEx ? (prevEx.kg || "") : "");
@@ -414,11 +461,11 @@ function renderForm() {
       </div>
       <div class="prev-ref">${prevText}</div>
       <div class="ex-grid">
-        <div class="field"><label>Carico (kg)</label><input id="kg_${idx}" placeholder="kg" value="${escapeAttr(kgVal)}" oninput="scheduleAutoSave()"></div>
-        <div class="field"><label>Serie / Reps</label><input id="reps_${idx}" placeholder="3x10" value="${escapeAttr(repsVal)}" oninput="scheduleAutoSave()"></div>
-        <div class="field"><label>Fatica</label><input id="rpe_${idx}" placeholder="1-10" inputmode="decimal" value="${escapeAttr(rpeVal)}" oninput="scheduleAutoSave()"></div>
+        <div class="field"><label>Carico (kg)</label><input id="kg_${idx}" placeholder="kg" value="${escapeAttr(kgVal)}" oninput="markExerciseTouched(${idx})"></div>
+        <div class="field"><label>Serie / Reps</label><input id="reps_${idx}" placeholder="3x10" value="${escapeAttr(repsVal)}" oninput="markExerciseTouched(${idx})"></div>
+        <div class="field"><label>Fatica</label><input id="rpe_${idx}" placeholder="1-10" inputmode="decimal" value="${escapeAttr(rpeVal)}" oninput="markExerciseTouched(${idx})"></div>
       </div>
-      <input id="note_${idx}" placeholder="Note (es. pulite, prossima volta aumento)" value="${escapeAttr(noteVal)}" oninput="scheduleAutoSave()">
+      <input id="note_${idx}" placeholder="Note (es. pulite, prossima volta aumento)" value="${escapeAttr(noteVal)}" oninput="markExerciseTouched(${idx})">
     `;
     cont.appendChild(card);
   });
@@ -427,28 +474,71 @@ function renderForm() {
 function escapeAttr(str) { return String(str || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
 function escapeHtml(str) { return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 
-function scheduleAutoSave() {
-  document.getElementById("saveStatus").textContent = "Salvataggio...";
-  clearTimeout(autoSaveTimer);
-  autoSaveTimer = setTimeout(() => saveWorkout(false), 450);
+function markExerciseTouched(idx) {
+  touchedExercises.add(idx);
+  scheduleAutoSave();
 }
 
-async function saveWorkout(showFeedback = true) {
-  const week = parseInt(document.getElementById("weekInput").value, 10) || 1;
-  const date = document.getElementById("dateInput").value || new Date().toISOString().slice(0, 10);
-  const existing = getCurrentSession(week, currentDay);
-  const id = existing ? existing.id : `w${week}-${currentDay}`;
-  const exercises = TEMPLATES[currentDay].map((ex, idx) => ({
-    name: ex.name,
-    kg: document.getElementById(`kg_${idx}`).value.trim(),
-    reps: document.getElementById(`reps_${idx}`).value.trim(),
-    rpe: document.getElementById(`rpe_${idx}`).value.trim(),
-    note: document.getElementById(`note_${idx}`).value.trim()
-  }));
-  await dbPut({ id, week, day: currentDay, date, exercises });
+function collectSessionToSave() {
+  const week = formWeek || parseInt(document.getElementById("weekInput").value, 10) || 1;
+  const day = formDay || currentDay;
+  const date = document.getElementById("dateInput").value || localDateString();
+  const existing = getCurrentSession(week, day);
+  if (!existing && touchedExercises.size === 0) return null;
+
+  const byName = new Map();
+  if (existing) existing.exercises.forEach(e => byName.set(e.name, { ...e }));
+  touchedExercises.forEach(idx => {
+    const ex = TEMPLATES[day][idx];
+    if (!ex) return;
+    byName.set(ex.name, {
+      name: ex.name,
+      kg: document.getElementById(`kg_${idx}`).value.trim(),
+      reps: document.getElementById(`reps_${idx}`).value.trim(),
+      rpe: document.getElementById(`rpe_${idx}`).value.trim(),
+      note: document.getElementById(`note_${idx}`).value.trim()
+    });
+  });
+
+  const exercises = TEMPLATES[day]
+    .filter(ex => byName.has(ex.name))
+    .map(ex => byName.get(ex.name));
+  // Preserve any imported exercise that is not in the current template.
+  byName.forEach((exercise, name) => {
+    if (!TEMPLATES[day].some(ex => ex.name === name)) exercises.push(exercise);
+  });
+
+  return {
+    id: existing ? existing.id : `w${week}-${day}`,
+    week,
+    day,
+    date,
+    exercises
+  };
+}
+
+function scheduleAutoSave() {
+  const session = collectSessionToSave();
+  if (!session) {
+    document.getElementById("saveStatus").textContent = "";
+    return;
+  }
+  document.getElementById("saveStatus").textContent = "Salvataggio...";
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(() => saveWorkout(false, session), 450);
+}
+
+async function saveWorkout(showFeedback = true, preparedSession = null) {
+  const session = preparedSession || collectSessionToSave();
+  if (!session) {
+    document.getElementById("saveStatus").textContent = "";
+    if (showFeedback) showToast("Modifica almeno un esercizio per salvare");
+    return;
+  }
+  await dbPut(session);
   allWorkouts = sortWorkouts(await dbGetAll());
   document.getElementById("saveStatus").textContent = "Salvato ✓";
-  if (showFeedback) showToast(`Aggiornata: Sett. ${week} — All. ${currentDay}`);
+  if (showFeedback) showToast(`Aggiornata: Sett. ${session.week} — All. ${session.day} (${session.exercises.length} esercizi)`);
 }
 
 function formatWorkoutText(w) {
@@ -498,7 +588,7 @@ async function mergeDuplicates() {
     base.exercises = tmpl.map((t, idx) => {
       let best = { name: t.name, kg: "", reps: "", rpe: "", note: "" };
       list.slice().reverse().forEach(w => {
-        const ex = w.exercises.find(e => e.name === t.name) || w.exercises[idx];
+        const ex = w.exercises.find(e => e.name === t.name);
         if (!ex) return;
         if (ex.kg) best.kg = ex.kg;
         if (ex.reps) best.reps = ex.reps;
@@ -507,6 +597,7 @@ async function mergeDuplicates() {
       });
       return best;
     });
+    base.exercises = base.exercises.filter(e => e.kg || e.reps || e.rpe || e.note);
     for (const w of list) await dbDelete(w.id);
     await dbPut(base);
   }
@@ -557,25 +648,71 @@ function switchTab(tab) {
   if (tab === "history") renderHistory();
 }
 
+function ensureTimerAudio() {
+  try {
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtor) return;
+    if (!timerAudioCtx) timerAudioCtx = new AudioCtor();
+    if (timerAudioCtx.state === "suspended") timerAudioCtx.resume();
+  } catch {}
+}
+
+function playTimerBeep() {
+  ensureTimerAudio();
+  if (!timerAudioCtx) return;
+  try {
+    const start = timerAudioCtx.currentTime;
+    [0, 0.22, 0.44].forEach(offset => {
+      const osc = timerAudioCtx.createOscillator();
+      const gain = timerAudioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.0001, start + offset);
+      gain.gain.exponentialRampToValueAtTime(0.25, start + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + offset + 0.18);
+      osc.connect(gain).connect(timerAudioCtx.destination);
+      osc.start(start + offset);
+      osc.stop(start + offset + 0.2);
+    });
+  } catch {}
+}
+
+function finishTimer() {
+  clearInterval(timerInt);
+  timerInt = null;
+  timerEndAt = null;
+  timerSec = 0;
+  updateTimerUI(false);
+  document.getElementById("timerBtn").textContent = "FINE!";
+  playTimerBeep();
+  if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+}
+
+function refreshTimer() {
+  if (!timerEndAt) return;
+  timerSec = Math.max(0, Math.ceil((timerEndAt - Date.now()) / 1000));
+  if (timerSec <= 0) finishTimer();
+  else updateTimerUI(true);
+}
+
 function startTimer(sec) {
+  ensureTimerAudio();
   clearInterval(timerInt);
   timerSec = sec;
+  timerEndAt = Date.now() + sec * 1000;
   updateTimerUI(true);
-  timerInt = setInterval(() => {
-    timerSec--;
-    if (timerSec <= 0) {
-      clearInterval(timerInt);
-      timerInt = null;
-      updateTimerUI(false);
-      document.getElementById("timerBtn").textContent = "FINE!";
-      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-    } else updateTimerUI(true);
-  }, 1000);
+  timerInt = setInterval(refreshTimer, 250);
 }
 
 function toggleTimer() {
-  if (timerInt) { clearInterval(timerInt); timerInt = null; updateTimerUI(false); }
-  else startTimer(90);
+  ensureTimerAudio();
+  if (timerInt) {
+    refreshTimer();
+    clearInterval(timerInt);
+    timerInt = null;
+    timerEndAt = null;
+    updateTimerUI(false);
+  } else startTimer(90);
 }
 
 function updateTimerUI(running) {
@@ -585,6 +722,10 @@ function updateTimerUI(running) {
   btn.textContent = `⏱ ${m}:${s}`;
   btn.classList.toggle("running", running);
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshTimer();
+});
 
 function showToast(msg) {
   const t = document.getElementById("toast");
@@ -611,17 +752,38 @@ function exportJSON() {
 
 function importJSON(ev) {
   const file = ev.target.files[0];
+  ev.target.value = "";
   if (!file) return;
   const reader = new FileReader();
   reader.onload = async e => {
     try {
-      const data = JSON.parse(e.target.result);
-      for (const w of data) await dbPut(w);
+      const workouts = normalizeImportedWorkouts(JSON.parse(e.target.result));
+      const existingIds = new Set(allWorkouts.map(w => w.id));
+      const overwriteCount = workouts.filter(w => existingIds.has(w.id)).length;
+      const weeks = workouts.map(w => w.week);
+      const message = [
+        `Backup valido: ${workouts.length} sessioni (settimane ${Math.min(...weeks)}-${Math.max(...weeks)}).`,
+        overwriteCount
+          ? `${overwriteCount} sessioni già presenti verranno sovrascritte.`
+          : "Nessuna sessione esistente verrà sovrascritta.",
+        "",
+        "Prima di continuare, se non l'hai già fatto, esporta un backup attuale.",
+        "Vuoi importare questo file?"
+      ].join("\n");
+      if (!confirm(message)) {
+        showToast("Importazione annullata");
+        return;
+      }
+      for (const w of workouts) await dbPut(w);
       allWorkouts = sortWorkouts(await dbGetAll());
-      showToast("Backup ripristinato!");
+      showToast(`Backup importato: ${workouts.length} sessioni`);
       renderForm();
-    } catch { alert("File JSON non valido."); }
+      renderHistory();
+    } catch (error) {
+      alert(`Backup non importato. ${error && error.message ? error.message : "File JSON non valido."}`);
+    }
   };
+  reader.onerror = () => alert("Impossibile leggere il file selezionato.");
   reader.readAsText(file);
 }
 
