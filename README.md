@@ -2,6 +2,13 @@
 
 Applicazione web statica per registrare gli allenamenti A-D, consultare lo storico e gestire backup JSON/CSV.
 
+## Versione 1.1
+
+- Timer di recupero ancorato all'orologio reale, con beep ad app aperta
+- Data locale Europe/Rome
+- Importazione backup con validazione, anteprima e conferma
+- Valori precedenti precompilati, ma salvati solo per gli esercizi modificati
+
 ## Caratteristiche
 
 - HTML, CSS e JavaScript in un unico `index.html`
