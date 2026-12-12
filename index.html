@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GymLog">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<title>GymLog</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --card2: #273549;
+    --accent: #38bdf8;
+    --accent2: #22c55e;
+    --danger: #ef4444;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --border: #334155;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
+    padding-top: env(safe-area-inset-top);
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(15, 23, 42, 0.94);
+    backdrop-filter: blur(10px);
+    padding: 14px 16px 10px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  header h1 { margin: 0; font-size: 18px; font-weight: 700; }
+  header small { color: var(--muted); font-size: 12px; display: block; }
+  .status-badge { font-size: 11px; color: var(--accent2); font-weight: 700; margin-left: 6px; }
+  .timer-pill {
+    background: var(--card2);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    min-width: 74px;
+    text-align: center;
+  }
+  .timer-pill.running { background: var(--accent); color: #0f172a; }
+  .container { padding: 14px; max-width: 680px; margin: 0 auto; }
+  .tabs-top { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+  .day-btn {
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 6px;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .day-btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+  .meta-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.4px; }
+  input, textarea, select {
+    width: 100%;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 15px;
+    font-family: inherit;
+  }
+  input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  .ex-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .ex-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+  .ex-title { font-weight: 700; font-size: 15px; line-height: 1.3; }
+  .rec-btn {
+    background: var(--card2);
+    border: 1px solid var(--border);
+    color: var(--accent);
+    border-radius: 8px;
+    padding: 5px 9px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .prev-ref {
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: #e2e8f0;
+    background: rgba(56, 189, 248, 0.12);
+    border-left: 3px solid var(--accent);
+    padding: 7px 9px;
+    border-radius: 6px;
+    margin-bottom: 10px;
+  }
+  .prev-ref strong { color: #38bdf8; }
+  .ex-grid { display: grid; grid-template-columns: 1.15fr 1.15fr 0.7fr; gap: 8px; margin-bottom: 8px; }
+  .btn-primary {
+    width: 100%;
+    background: var(--accent2);
+    color: #052e16;
+    border: none;
+    border-radius: 12px;
+    padding: 14px;
+    font-size: 16px;
+    font-weight: 800;
+    cursor: pointer;
+    margin-top: 6px;
+  }
+  .btn-sec {
+    background: var(--card2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 11px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    width: 100%;
+    margin-bottom: 10px;
+  }
+  .btn-sm {
+    background: rgba(56, 189, 248, 0.15);
+    color: #7dd3fc;
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-danger {
+    background: rgba(239, 68, 68, 0.15);
+    color: #fca5a5;
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .hist-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .hist-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+  }
+  .hist-actions { display: flex; gap: 6px; }
+  .hist-item { font-size: 13px; padding: 4px 0; border-bottom: 1px dashed rgba(148,163,184,0.18); }
+  .hist-item:last-child { border-bottom: none; }
+  .hist-item strong { color: var(--accent); }
+  nav.bottom {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    background: rgba(15, 23, 42, 0.96);
+    backdrop-filter: blur(10px);
+    border-top: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+    z-index: 30;
+  }
+  nav.bottom button { background: none; border: none; color: var(--muted); font-size: 12px; font-weight: 700; padding: 6px; cursor: pointer; }
+  nav.bottom button.active { color: var(--accent); }
+  .toast {
+    position: fixed;
+    top: 70px; left: 50%;
+    transform: translateX(-50%);
+    background: var(--accent2);
+    color: #052e16;
+    padding: 10px 18px;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 14px;
+    z-index: 100;
+    display: none;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>GymLog <span id="saveStatus" class="status-badge"></span></h1>
+    <small>Allenamenti • IndexedDB</small>
+  </div>
+  <button id="timerBtn" class="timer-pill" onclick="toggleTimer()">⏱ 1:30</button>
+</header>
+
+<div id="toast" class="toast">Fatto!</div>
+
+<main class="container" id="viewLog">
+  <div class="tabs-top">
+    <button class="day-btn active" onclick="selectDay('A')">All. A</button>
+    <button class="day-btn" onclick="selectDay('B')">All. B</button>
+    <button class="day-btn" onclick="selectDay('C')">All. C</button>
+    <button class="day-btn" onclick="selectDay('D')">All. D</button>
+  </div>
+
+  <div class="meta-row">
+    <div class="field">
+      <label>Settimana</label>
+      <input type="number" id="weekInput" value="9" min="1" max="52" onchange="renderForm()">
+    </div>
+    <div class="field">
+      <label>Data</label>
+      <input type="date" id="dateInput" onchange="scheduleAutoSave()">
+    </div>
+  </div>
+
+  <div id="exercisesContainer"></div>
+  <button class="btn-primary" onclick="saveWorkout(true)">Salva / Aggiorna Sessione</button>
+</main>
+
+<main class="container" id="viewHistory" style="display:none;">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+    <h2 style="margin:0;font-size:17px;">Storico Allenamenti</h2>
+    <select id="filterDay" onchange="renderHistory()" style="width:auto;padding:6px 10px;font-size:13px;">
+      <option value="ALL">Tutti (A–D)</option>
+      <option value="A">Solo A</option>
+      <option value="B">Solo B</option>
+      <option value="C">Solo C</option>
+      <option value="D">Solo D</option>
+    </select>
+  </div>
+  <div id="historyContainer"></div>
+</main>
+
+<main class="container" id="viewBackup" style="display:none;">
+  <h2 style="margin-top:0;font-size:17px;">Database & Condivisione</h2>
+  <p style="font-size:13px;color:var(--muted);line-height:1.5;">
+    Su iPhone (da icona Home) usa <strong>Copia / Condividi</strong> per inviare subito una sessione o tutto lo storico in chat, oppure salva il backup JSON/CSV su File.
+  </p>
+  <button class="btn-sec" onclick="copyAllText()">Copia Tutto lo Storico (Testo)</button>
+  <button class="btn-sec" onclick="mergeDuplicates()">Unisci Eventuali Duplicati (Stessa Sett./Giorno)</button>
+  <button class="btn-sec" onclick="exportCSV()">Esporta / Condividi CSV</button>
+  <button class="btn-sec" onclick="exportJSON()">Esporta / Condividi Backup JSON</button>
+  <button class="btn-sec" onclick="document.getElementById('importFile').click()">Ripristina Backup (JSON)</button>
+  <input type="file" id="importFile" accept=".json" style="display:none" onchange="importJSON(event)">
+</main>
+
+<nav class="bottom">
+  <button id="navLog" class="active" onclick="switchTab('log')">Registra</button>
+  <button id="navHistory" onclick="switchTab('history')">Storico</button>
+  <button id="navBackup" onclick="switchTab('backup')">Backup / Export</button>
+</nav>
+
+<script>
+const TEMPLATES = {
+  A: [
+    { name: "RDL (Stacco Rumeno) con bilanciere", rec: 90, recLabel: "1'30\"" },
+    { name: "Leg Curl", rec: 60, recLabel: "1'" },
+    { name: "Hyperextensions", rec: 90, recLabel: "1'30\"" },
+    { name: "Shoulder Press (presa prona)", rec: 90, recLabel: "1'30\"" },
+    { name: "Lateral Raise Machine", rec: 60, recLabel: "1'" },
+    { name: "Calf Raise (polpacci) al Perfect Squat", rec: 60, recLabel: "1'" },
+    { name: "Cardio", rec: 0, recLabel: "20 min" }
+  ],
+  B: [
+    { name: "Lat Machine presa larga prona (sbarra curva)", rec: 90, recLabel: "1'30\"" },
+    { name: "Rematore con bilanciere Landmine", rec: 90, recLabel: "1'30\"" },
+    { name: "Pulley largo presa larga prona", rec: 90, recLabel: "1'30\"" },
+    { name: "Row Machine neutra bassa (braccio singolo)", rec: 60, recLabel: "1'" },
+    { name: "Face Pull con Vulkan", rec: 60, recLabel: "1'" },
+    { name: "French Press con bilanciere EZ", rec: 90, recLabel: "1'30\"" },
+    { name: "Pushdown ai cavi con Vulkan", rec: 60, recLabel: "1'" },
+    { name: "Cardio", rec: 0, recLabel: "20 min" }
+  ],
+  C: [
+    { name: "Perfect Squat", rec: 90, recLabel: "1'30\"" },
+    { name: "Affondi camminati", rec: 90, recLabel: "1'30\"" },
+    { name: "Leg Extension", rec: 60, recLabel: "1'" },
+    { name: "Superset Abduttori / Adduttori", rec: 60, recLabel: "1'" },
+    { name: "Overhead Triceps Extension", rec: 60, recLabel: "1'" },
+    { name: "Seated Curl manubri panca 45°", rec: 60, recLabel: "1'" },
+    { name: "Circuito Addome", rec: 0, recLabel: "—" }
+  ],
+  D: [
+    { name: "Chest Press Panatta", rec: 90, recLabel: "1'30\"" },
+    { name: "Pec Fly (Top Set + 2 Back Off)", rec: 90, recLabel: "1'30\"" },
+    { name: "Decline Chest Press", rec: 90, recLabel: "1'30\"" },
+    { name: "Alzate Laterali con manubri", rec: 60, recLabel: "1'" },
+    { name: "Curl Bicipiti con bilanciere EZ", rec: 90, recLabel: "1'30\"" },
+    { name: "Hammer Curl ai cavi con corda", rec: 60, recLabel: "1'" },
+    { name: "Cardio", rec: 0, recLabel: "20 min" }
+  ]
+};
+
+const SEED_WORKOUTS = [];
+
+let db;
+let currentDay = "B";
+let allWorkouts = [];
+let timerInt = null;
+let timerSec = 90;
+let autoSaveTimer = null;
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("GymLogDB", 1);
+    req.onupgradeneeded = e => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains("workouts")) d.createObjectStore("workouts", { keyPath: "id" });
+    };
+    req.onsuccess = e => { db = e.target.result; resolve(db); };
+    req.onerror = e => reject(e);
+  });
+}
+
+function dbGetAll() {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("workouts", "readonly");
+    const req = tx.objectStore("workouts").getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = e => reject(e);
+  });
+}
+
+function dbPut(item) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("workouts", "readwrite");
+    tx.objectStore("workouts").put(item);
+    tx.oncomplete = () => resolve();
+    tx.onerror = e => reject(e);
+  });
+}
+
+function dbDelete(id) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("workouts", "readwrite");
+    tx.objectStore("workouts").delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = e => reject(e);
+  });
+}
+
+async function init() {
+  document.getElementById("dateInput").value = new Date().toISOString().slice(0, 10);
+  await openDB();
+  let existing = await dbGetAll();
+  if (existing.length === 0) {
+    for (const w of SEED_WORKOUTS) await dbPut(w);
+    existing = await dbGetAll();
+  }
+  allWorkouts = sortWorkouts(existing);
+  if (allWorkouts.length) document.getElementById("weekInput").value = Math.max(...allWorkouts.map(w => w.week || 1));
+  selectDay("B");
+}
+
+function sortWorkouts(list) {
+  return list.sort((a, b) => (b.week - a.week) || (b.date || "").localeCompare(a.date || ""));
+}
+
+function getCurrentSession(week, day) {
+  return allWorkouts.find(w => w.week === week && w.day === day) || null;
+}
+
+function getPreviousSession(week, day) {
+  return allWorkouts.find(w => w.day === day && w.week < week) || null;
+}
+
+function selectDay(day) {
+  currentDay = day;
+  document.querySelectorAll(".day-btn").forEach((b, i) => b.classList.toggle("active", ["A","B","C","D"][i] === day));
+  renderForm();
+}
+
+function renderForm() {
+  const week = parseInt(document.getElementById("weekInput").value, 10) || 1;
+  const current = getCurrentSession(week, currentDay);
+  const prevSession = getPreviousSession(week, currentDay);
+  if (current && current.date) document.getElementById("dateInput").value = current.date;
+
+  const cont = document.getElementById("exercisesContainer");
+  cont.innerHTML = "";
+  TEMPLATES[currentDay].forEach((ex, idx) => {
+    const curEx = current ? (current.exercises.find(e => e.name === ex.name) || current.exercises[idx]) : null;
+    const prevEx = prevSession ? (prevSession.exercises.find(e => e.name === ex.name) || prevSession.exercises[idx]) : null;
+    const prevText = prevEx
+      ? `Ultima volta (Sett. ${prevSession.week}): <strong>${prevEx.kg || "-"} kg</strong> • <strong>${prevEx.reps || "-"}</strong> • Fatica <strong>${prevEx.rpe || "-"}</strong>${prevEx.note ? "<br><span style='color:#94a3b8'>" + prevEx.note + "</span>" : ""}`
+      : "Nessun dato precedente";
+
+    const kgVal = curEx ? (curEx.kg || "") : (prevEx ? (prevEx.kg || "") : "");
+    const repsVal = curEx ? (curEx.reps || "") : (prevEx ? (prevEx.reps || "") : "");
+    const rpeVal = curEx ? (curEx.rpe || "") : "";
+    const noteVal = curEx ? (curEx.note || "") : "";
+
+    const card = document.createElement("div");
+    card.className = "ex-card";
+    card.innerHTML = `
+      <div class="ex-head">
+        <div class="ex-title">${ex.name}</div>
+        ${ex.rec > 0 ? `<button class="rec-btn" onclick="startTimer(${ex.rec})">⏱ ${ex.recLabel}</button>` : `<span class="rec-btn" style="opacity:0.6">${ex.recLabel}</span>`}
+      </div>
+      <div class="prev-ref">${prevText}</div>
+      <div class="ex-grid">
+        <div class="field"><label>Carico (kg)</label><input id="kg_${idx}" placeholder="kg" value="${escapeAttr(kgVal)}" oninput="scheduleAutoSave()"></div>
+        <div class="field"><label>Serie / Reps</label><input id="reps_${idx}" placeholder="3x10" value="${escapeAttr(repsVal)}" oninput="scheduleAutoSave()"></div>
+        <div class="field"><label>Fatica</label><input id="rpe_${idx}" placeholder="1-10" inputmode="decimal" value="${escapeAttr(rpeVal)}" oninput="scheduleAutoSave()"></div>
+      </div>
+      <input id="note_${idx}" placeholder="Note (es. pulite, prossima volta aumento)" value="${escapeAttr(noteVal)}" oninput="scheduleAutoSave()">
+    `;
+    cont.appendChild(card);
+  });
+}
+
+function escapeAttr(str) { return String(str || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
+function escapeHtml(str) { return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+
+function scheduleAutoSave() {
+  document.getElementById("saveStatus").textContent = "Salvataggio...";
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(() => saveWorkout(false), 450);
+}
+
+async function saveWorkout(showFeedback = true) {
+  const week = parseInt(document.getElementById("weekInput").value, 10) || 1;
+  const date = document.getElementById("dateInput").value || new Date().toISOString().slice(0, 10);
+  const existing = getCurrentSession(week, currentDay);
+  const id = existing ? existing.id : `w${week}-${currentDay}`;
+  const exercises = TEMPLATES[currentDay].map((ex, idx) => ({
+    name: ex.name,
+    kg: document.getElementById(`kg_${idx}`).value.trim(),
+    reps: document.getElementById(`reps_${idx}`).value.trim(),
+    rpe: document.getElementById(`rpe_${idx}`).value.trim(),
+    note: document.getElementById(`note_${idx}`).value.trim()
+  }));
+  await dbPut({ id, week, day: currentDay, date, exercises });
+  allWorkouts = sortWorkouts(await dbGetAll());
+  document.getElementById("saveStatus").textContent = "Salvato ✓";
+  if (showFeedback) showToast(`Aggiornata: Sett. ${week} — All. ${currentDay}`);
+}
+
+function formatWorkoutText(w) {
+  const lines = [`Settimana ${w.week} — Allenamento ${w.day} (${w.date})`];
+  w.exercises.forEach(e => {
+    lines.push(`- ${e.name}: ${e.kg || "-"} kg | ${e.reps || "-"} | Fatica ${e.rpe || "-"}${e.note ? " | " + e.note : ""}`);
+  });
+  return lines.join("\n");
+}
+
+async function shareOrCopyText(text, title) {
+  if (navigator.share) {
+    try { await navigator.share({ title, text }); return; } catch {}
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast("Copiato negli appunti! Incolla in chat");
+  } catch {
+    prompt("Copia questo testo:", text);
+  }
+}
+
+function shareSingle(id) {
+  const w = allWorkouts.find(x => x.id === id);
+  if (!w) return;
+  shareOrCopyText(formatWorkoutText(w), `GymLog Sett. ${w.week}${w.day}`);
+}
+
+function copyAllText() {
+  const text = allWorkouts.map(formatWorkoutText).join("\n\n");
+  shareOrCopyText(text, "GymLog Storico Completo");
+}
+
+async function mergeDuplicates() {
+  const groups = {};
+  allWorkouts.forEach(w => {
+    const key = `w${w.week}-${w.day}`;
+    if (!groups[key]) groups[key] = [];
+    groups[key].push(w);
+  });
+  let mergedCount = 0;
+  for (const [key, list] of Object.entries(groups)) {
+    if (list.length <= 1) continue;
+    mergedCount += list.length - 1;
+    const base = { id: key, week: list[0].week, day: list[0].day, date: list[0].date, exercises: [] };
+    const tmpl = TEMPLATES[base.day] || list[0].exercises;
+    base.exercises = tmpl.map((t, idx) => {
+      let best = { name: t.name, kg: "", reps: "", rpe: "", note: "" };
+      list.slice().reverse().forEach(w => {
+        const ex = w.exercises.find(e => e.name === t.name) || w.exercises[idx];
+        if (!ex) return;
+        if (ex.kg) best.kg = ex.kg;
+        if (ex.reps) best.reps = ex.reps;
+        if (ex.rpe) best.rpe = ex.rpe;
+        if (ex.note) best.note = ex.note;
+      });
+      return best;
+    });
+    for (const w of list) await dbDelete(w.id);
+    await dbPut(base);
+  }
+  allWorkouts = sortWorkouts(await dbGetAll());
+  renderHistory();
+  showToast(mergedCount > 0 ? `Uniti ${mergedCount} duplicati!` : "Nessun duplicato trovato");
+}
+
+function renderHistory() {
+  const filter = document.getElementById("filterDay").value;
+  const list = filter === "ALL" ? allWorkouts : allWorkouts.filter(w => w.day === filter);
+  const cont = document.getElementById("historyContainer");
+  if (!list.length) { cont.innerHTML = "<p style='color:var(--muted)'>Nessun allenamento registrato.</p>"; return; }
+  cont.innerHTML = list.map(w => `
+    <div class="hist-card">
+      <div class="hist-head">
+        <div><strong>Settimana ${w.week} — Allenamento ${w.day}</strong><div style="font-size:12px;color:var(--muted)">${w.date}</div></div>
+        <div class="hist-actions">
+          <button class="btn-sm" onclick="shareSingle('${w.id}')">Condividi</button>
+          <button class="btn-danger" onclick="deleteWorkout('${w.id}')">Elimina</button>
+        </div>
+      </div>
+      ${w.exercises.map(e => `
+        <div class="hist-item">
+          <strong>${escapeHtml(e.name)}</strong><br>
+          ${escapeHtml(e.kg || "-")} kg • <strong>${escapeHtml(e.reps || "-")}</strong> • Fatica: ${escapeHtml(e.rpe || "-")}${e.note ? ` • <em>${escapeHtml(e.note)}</em>` : ""}
+        </div>
+      `).join("")}
+    </div>
+  `).join("");
+}
+
+async function deleteWorkout(id) {
+  if (!confirm("Eliminare questa sessione dallo storico?")) return;
+  await dbDelete(id);
+  allWorkouts = sortWorkouts(await dbGetAll());
+  renderHistory();
+  showToast("Sessione eliminata");
+}
+
+function switchTab(tab) {
+  document.getElementById("viewLog").style.display = tab === "log" ? "block" : "none";
+  document.getElementById("viewHistory").style.display = tab === "history" ? "block" : "none";
+  document.getElementById("viewBackup").style.display = tab === "backup" ? "block" : "none";
+  document.getElementById("navLog").classList.toggle("active", tab === "log");
+  document.getElementById("navHistory").classList.toggle("active", tab === "history");
+  document.getElementById("navBackup").classList.toggle("active", tab === "backup");
+  if (tab === "history") renderHistory();
+}
+
+function startTimer(sec) {
+  clearInterval(timerInt);
+  timerSec = sec;
+  updateTimerUI(true);
+  timerInt = setInterval(() => {
+    timerSec--;
+    if (timerSec <= 0) {
+      clearInterval(timerInt);
+      timerInt = null;
+      updateTimerUI(false);
+      document.getElementById("timerBtn").textContent = "FINE!";
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    } else updateTimerUI(true);
+  }, 1000);
+}
+
+function toggleTimer() {
+  if (timerInt) { clearInterval(timerInt); timerInt = null; updateTimerUI(false); }
+  else startTimer(90);
+}
+
+function updateTimerUI(running) {
+  const btn = document.getElementById("timerBtn");
+  const m = Math.floor(timerSec / 60);
+  const s = String(timerSec % 60).padStart(2, "0");
+  btn.textContent = `⏱ ${m}:${s}`;
+  btn.classList.toggle("running", running);
+}
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.style.display = "block";
+  setTimeout(() => t.style.display = "none", 2400);
+}
+
+async function shareOrDownloadFile(content, filename, mime) {
+  const file = new File([content], filename, { type: mime });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: filename }); return; } catch {}
+  }
+  const blob = new Blob([content], { type: mime });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+}
+
+function exportJSON() {
+  shareOrDownloadFile(JSON.stringify(allWorkouts, null, 2), "GymLog_Backup.json", "application/json");
+}
+
+function importJSON(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      for (const w of data) await dbPut(w);
+      allWorkouts = sortWorkouts(await dbGetAll());
+      showToast("Backup ripristinato!");
+      renderForm();
+    } catch { alert("File JSON non valido."); }
+  };
+  reader.readAsText(file);
+}
+
+function exportCSV() {
+  const rows = [["Settimana","Allenamento","Data","Esercizio","Carico","Serie/Reps","Fatica","Note"]];
+  allWorkouts.forEach(w => w.exercises.forEach(e => {
+    rows.push([w.week, w.day, w.date, e.name, e.kg, e.reps, e.rpe, e.note].map(v => `"${String(v||"").replace(/"/g,'""')}"`));
+  }));
+  shareOrDownloadFile(rows.map(r => r.join(",")).join("\n"), "GymLog.csv", "text/csv;charset=utf-8");
+}
+
+init();
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("service-worker.js").catch(() => {}));
+}
+</script>
+</body>
+</html>
