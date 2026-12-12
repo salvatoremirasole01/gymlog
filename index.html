@@ -196,13 +196,35 @@
     z-index: 100;
     display: none;
   }
+  .tabs-top { grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); }
+  nav.bottom { grid-template-columns: repeat(4, 1fr); }
+  .program-row { margin-bottom: 12px; }
+  .section-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .section-card h2, .section-card h3 { margin-top: 0; }
+  .muted { color: var(--muted); font-size: 13px; line-height: 1.5; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: rgba(34,197,94,.16); color: #86efac; font-size: 11px; font-weight: 800; margin-left: 6px; }
+  .badge.archived { background: rgba(148,163,184,.16); color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+  .editor-day { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px; }
+  .editor-exercise { background: rgba(15,23,42,.45); border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-bottom: 9px; }
+  .editor-grid { display: grid; grid-template-columns: 1fr 92px 82px; gap: 8px; }
+  .editor-name { margin-bottom: 8px; }
+  .mini-actions { display: flex; gap: 6px; margin-top: 8px; }
+  .mini-actions button { flex: 1; }
+  .filter-grid { display: grid; grid-template-columns: 1fr 110px; gap: 8px; margin-bottom: 12px; }
+  .recap-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  @media (max-width: 520px) {
+    .editor-grid { grid-template-columns: 1fr 82px; }
+    .editor-grid .rest-field { grid-column: span 2; }
+    .recap-grid { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
 <header>
   <div>
     <h1>GymLog <span id="saveStatus" class="status-badge"></span></h1>
-    <small>Allenamenti • IndexedDB • v1.1</small>
+    <small>Allenamenti • IndexedDB • v1.2</small>
   </div>
   <button id="timerBtn" class="timer-pill" onclick="toggleTimer()">⏱ 1:30</button>
 </header>
@@ -210,17 +232,16 @@
 <div id="toast" class="toast">Fatto!</div>
 
 <main class="container" id="viewLog">
-  <div class="tabs-top">
-    <button class="day-btn active" onclick="selectDay('A')">All. A</button>
-    <button class="day-btn" onclick="selectDay('B')">All. B</button>
-    <button class="day-btn" onclick="selectDay('C')">All. C</button>
-    <button class="day-btn" onclick="selectDay('D')">All. D</button>
+  <div class="field program-row">
+    <label>Scheda attiva</label>
+    <select id="activeProgramSelect" onchange="selectProgram(this.value)"></select>
   </div>
+  <div class="tabs-top" id="dayButtons"></div>
 
   <div class="meta-row">
     <div class="field">
       <label>Settimana</label>
-      <input type="number" id="weekInput" value="9" min="1" max="52" onchange="renderForm()">
+      <input type="number" id="weekInput" value="1" min="1" max="52" onchange="changeWeek()">
     </div>
     <div class="field">
       <label>Data</label>
@@ -232,37 +253,97 @@
   <button class="btn-primary" onclick="saveWorkout(true)">Salva / Aggiorna Sessione</button>
 </main>
 
+<main class="container" id="viewPrograms" style="display:none;">
+  <div class="section-card">
+    <h2>Le tue schede</h2>
+    <p class="muted">Crea una scheda su 3, 4 o più giorni, attivala quando la inizi e mantienila per tutte le settimane che vuoi. Le schede precedenti restano nello storico.</p>
+    <div id="programList"></div>
+  </div>
+
+  <div class="section-card">
+    <h3>Nuova scheda vuota</h3>
+    <div class="field" style="margin-bottom:10px;">
+      <label>Nome scheda</label>
+      <input id="newProgramName" placeholder="Es. Scheda gennaio - 3 giorni">
+    </div>
+    <div class="field" style="margin-bottom:10px;">
+      <label>Giornate</label>
+      <select id="newProgramDays">
+        <option value="2">2 giorni (A-B)</option>
+        <option value="3" selected>3 giorni (A-B-C)</option>
+        <option value="4">4 giorni (A-B-C-D)</option>
+        <option value="5">5 giorni (A-B-C-D-E)</option>
+        <option value="6">6 giorni (A-B-C-D-E-F)</option>
+      </select>
+    </div>
+    <button class="btn-primary" onclick="createProgram()">Crea e modifica scheda</button>
+  </div>
+
+  <div class="section-card" id="programEditor" style="display:none;"></div>
+</main>
+
 <main class="container" id="viewHistory" style="display:none;">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-    <h2 style="margin:0;font-size:17px;">Storico Allenamenti</h2>
-    <select id="filterDay" onchange="renderHistory()" style="width:auto;padding:6px 10px;font-size:13px;">
-      <option value="ALL">Tutti (A–D)</option>
-      <option value="A">Solo A</option>
-      <option value="B">Solo B</option>
-      <option value="C">Solo C</option>
-      <option value="D">Solo D</option>
+  <h2 style="margin-top:0;font-size:17px;">Storico Allenamenti</h2>
+  <div class="filter-grid">
+    <select id="filterProgram" onchange="renderHistory()"></select>
+    <select id="filterDay" onchange="renderHistory()">
+      <option value="ALL">Tutti i giorni</option>
+      <option value="A">Solo A</option><option value="B">Solo B</option><option value="C">Solo C</option>
+      <option value="D">Solo D</option><option value="E">Solo E</option><option value="F">Solo F</option>
     </select>
   </div>
   <div id="historyContainer"></div>
 </main>
 
 <main class="container" id="viewBackup" style="display:none;">
-  <h2 style="margin-top:0;font-size:17px;">Database & Condivisione</h2>
-  <p style="font-size:13px;color:var(--muted);line-height:1.5;">
-    Su iPhone (da icona Home) usa <strong>Copia / Condividi</strong> per inviare subito una sessione o tutto lo storico in chat, oppure salva il backup JSON/CSV su File.
-  </p>
-  <button class="btn-sec" onclick="copyAllText()">Copia Tutto lo Storico (Testo)</button>
-  <button class="btn-sec" onclick="mergeDuplicates()">Unisci Eventuali Duplicati (Stessa Sett./Giorno)</button>
-  <button class="btn-sec" onclick="exportCSV()">Esporta / Condividi CSV</button>
-  <button class="btn-sec" onclick="exportJSON()">Esporta / Condividi Backup JSON</button>
-  <button class="btn-sec" onclick="document.getElementById('importFile').click()">Ripristina Backup (JSON)</button>
-  <input type="file" id="importFile" accept=".json" style="display:none" onchange="importJSON(event)">
+  <div class="section-card">
+    <h2>Recap PDF</h2>
+    <p class="muted">Genera un PDF completo con riepilogo, esercizi, carichi, serie/reps, fatica e note. Per la settimana usa il numero qui sotto; per mese e anno usa la data di riferimento.</p>
+    <div class="recap-grid">
+      <div class="field">
+        <label>Periodo</label>
+        <select id="recapPeriod" onchange="updateRecapControls()">
+          <option value="week" selected>Settimana</option>
+          <option value="month">Mese</option>
+          <option value="year">Anno</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Schede incluse</label>
+        <select id="recapScope">
+          <option value="active" selected>Solo scheda attiva</option>
+          <option value="all">Tutte le schede</option>
+        </select>
+      </div>
+      <div class="field" id="recapWeekField">
+        <label>Settimana</label>
+        <input type="number" id="recapWeek" value="1" min="1" max="52">
+      </div>
+      <div class="field" id="recapDateField">
+        <label>Data di riferimento</label>
+        <input type="date" id="recapDate">
+      </div>
+    </div>
+    <button class="btn-primary" onclick="exportRecapPDF()">Esporta / Condividi Recap PDF</button>
+  </div>
+
+  <div class="section-card">
+    <h2>Database &amp; Condivisione</h2>
+    <p class="muted">Il backup JSON v1.2 include schede e allenamenti. Puoi ancora importare i backup precedenti.</p>
+    <button class="btn-sec" onclick="copyAllText()">Copia Tutto lo Storico (Testo)</button>
+    <button class="btn-sec" onclick="mergeDuplicates()">Unisci Eventuali Duplicati (Scheda/Sett./Giorno)</button>
+    <button class="btn-sec" onclick="exportCSV()">Esporta / Condividi CSV</button>
+    <button class="btn-sec" onclick="exportJSON()">Esporta / Condividi Backup JSON</button>
+    <button class="btn-sec" onclick="document.getElementById('importFile').click()">Ripristina Backup (JSON)</button>
+    <input type="file" id="importFile" accept=".json" style="display:none" onchange="importJSON(event)">
+  </div>
 </main>
 
 <nav class="bottom">
   <button id="navLog" class="active" onclick="switchTab('log')">Registra</button>
+  <button id="navPrograms" onclick="switchTab('programs')">Schede</button>
   <button id="navHistory" onclick="switchTab('history')">Storico</button>
-  <button id="navBackup" onclick="switchTab('backup')">Backup / Export</button>
+  <button id="navBackup" onclick="switchTab('backup')">Export</button>
 </nav>
 
 <script>
@@ -306,158 +387,257 @@ const TEMPLATES = {
   ]
 };
 
-const SEED_WORKOUTS = [];
-
+const DAY_IDS = ["A", "B", "C", "D", "E", "F"];
+const DEFAULT_PROGRAM_ID = "scheda-attuale";
 let db;
-let currentDay = "B";
 let allWorkouts = [];
+let allPrograms = [];
+let currentProgramId = DEFAULT_PROGRAM_ID;
+let currentDay = "B";
+let editingProgramId = null;
 let timerInt = null;
 let timerSec = 90;
 let timerEndAt = null;
 let timerAudioCtx = null;
 let autoSaveTimer = null;
 let touchedExercises = new Set();
+let formProgramId = null;
 let formWeek = null;
 let formDay = null;
 
+function uid(prefix) {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+}
+function escapeAttr(str) { return String(str ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
+function escapeHtml(str) { return String(str ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+function localDateString(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+  const value = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${value.year}-${value.month}-${value.day}`;
+}
+function formatRest(sec, fallbackLabel = "") {
+  const n = Number(sec) || 0;
+  if (!n) return fallbackLabel || "—";
+  if (n < 60) return `${n}"`;
+  const m = Math.floor(n / 60), s = n % 60;
+  return s ? `${m}'${String(s).padStart(2, "0")}"` : `${m}'`;
+}
+function defaultProgram(currentWeek = 1) {
+  return {
+    id: DEFAULT_PROGRAM_ID,
+    name: "Scheda attuale",
+    archived: false,
+    createdAt: new Date().toISOString(),
+    currentWeek,
+    days: Object.entries(TEMPLATES).map(([dayId, exercises]) => ({
+      id: dayId,
+      title: "",
+      exercises: exercises.map((ex, i) => ({
+        id: `default-${dayId}-${i + 1}`,
+        name: ex.name,
+        target: ex.rec === 0 ? ex.recLabel : "",
+        restSec: ex.rec || 0,
+        restLabel: ex.recLabel || ""
+      }))
+    }))
+  };
+}
 function openDB() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open("GymLogDB", 1);
+    const req = indexedDB.open("GymLogDB", 2);
     req.onupgradeneeded = e => {
       const d = e.target.result;
       if (!d.objectStoreNames.contains("workouts")) d.createObjectStore("workouts", { keyPath: "id" });
+      if (!d.objectStoreNames.contains("programs")) d.createObjectStore("programs", { keyPath: "id" });
+      if (!d.objectStoreNames.contains("settings")) d.createObjectStore("settings", { keyPath: "key" });
     };
     req.onsuccess = e => { db = e.target.result; resolve(db); };
     req.onerror = e => reject(e);
   });
 }
-
-function dbGetAll() {
+function dbGetAll(store) {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction("workouts", "readonly");
-    const req = tx.objectStore("workouts").getAll();
+    const req = db.transaction(store, "readonly").objectStore(store).getAll();
     req.onsuccess = () => resolve(req.result || []);
     req.onerror = e => reject(e);
   });
 }
-
-function dbPut(item) {
+function dbGet(store, key) {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction("workouts", "readwrite");
-    tx.objectStore("workouts").put(item);
+    const req = db.transaction(store, "readonly").objectStore(store).get(key);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = e => reject(e);
+  });
+}
+function dbPut(store, item) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, "readwrite");
+    tx.objectStore(store).put(item);
     tx.oncomplete = () => resolve();
     tx.onerror = e => reject(e);
   });
 }
-
-function dbDelete(id) {
+function dbDelete(store, id) {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction("workouts", "readwrite");
-    tx.objectStore("workouts").delete(id);
+    const tx = db.transaction(store, "readwrite");
+    tx.objectStore(store).delete(id);
     tx.oncomplete = () => resolve();
     tx.onerror = e => reject(e);
   });
 }
-
-function localDateString(date = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit"
-  }).formatToParts(date);
-  const value = Object.fromEntries(parts.map(part => [part.type, part.value]));
-  return `${value.year}-${value.month}-${value.day}`;
+function sortWorkouts(list) {
+  return list.sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.week - a.week) || String(a.day).localeCompare(String(b.day)));
 }
-
-function normalizeImportedWorkouts(data) {
-  if (!Array.isArray(data)) throw new Error("Il backup deve contenere una lista di sessioni.");
-  if (data.length === 0) throw new Error("Il backup non contiene sessioni.");
-  const ids = new Set();
-  return data.map((w, index) => {
-    const label = `Sessione ${index + 1}`;
-    if (!w || typeof w !== "object" || Array.isArray(w)) throw new Error(`${label}: formato non valido.`);
-    const week = Number(w.week);
-    const day = String(w.day || "").toUpperCase();
-    const date = String(w.date || "");
-    const id = String(w.id || `w${week}-${day}`);
-    if (!Number.isInteger(week) || week < 1 || week > 52) throw new Error(`${label}: settimana non valida.`);
-    if (!["A", "B", "C", "D"].includes(day)) throw new Error(`${label}: allenamento non valido.`);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T12:00:00Z`))) throw new Error(`${label}: data non valida.`);
-    if (!id || ids.has(id)) throw new Error(`${label}: identificativo mancante o duplicato nel file.`);
-    ids.add(id);
-    if (!Array.isArray(w.exercises)) throw new Error(`${label}: esercizi mancanti.`);
-    const exercises = w.exercises.map((e, exIndex) => {
-      if (!e || typeof e !== "object" || !String(e.name || "").trim()) throw new Error(`${label}, esercizio ${exIndex + 1}: nome mancante.`);
-      return {
-        name: String(e.name).trim(),
-        kg: String(e.kg ?? "").trim(),
-        reps: String(e.reps ?? "").trim(),
-        rpe: String(e.rpe ?? "").trim(),
-        note: String(e.note ?? "").trim()
-      };
+function getProgram(id = currentProgramId) { return allPrograms.find(p => p.id === id) || allPrograms[0] || null; }
+function programName(id) { const p = allPrograms.find(x => x.id === id); return p ? p.name : "Scheda precedente"; }
+function getProgramDay(program, dayId) { return program ? program.days.find(d => d.id === dayId) || program.days[0] : null; }
+function maxWeekForProgram(programId) {
+  const weeks = allWorkouts.filter(w => w.programId === programId).map(w => Number(w.week) || 0);
+  return weeks.length ? Math.max(...weeks) : 0;
+}
+async function saveProgram(program) {
+  await dbPut("programs", program);
+  const i = allPrograms.findIndex(p => p.id === program.id);
+  if (i >= 0) allPrograms[i] = program; else allPrograms.push(program);
+}
+async function setActiveProgram(id, persist = true) {
+  currentProgramId = id;
+  if (persist) await dbPut("settings", { key: "activeProgramId", value: id });
+}
+async function migrateExistingData() {
+  allWorkouts = await dbGetAll("workouts");
+  allPrograms = await dbGetAll("programs");
+  if (!allPrograms.length) {
+    const currentWeek = allWorkouts.length ? Math.max(...allWorkouts.map(w => Number(w.week) || 1)) : 1;
+    const program = defaultProgram(currentWeek);
+    await dbPut("programs", program);
+    allPrograms = [program];
+  }
+  const fallback = allPrograms.find(p => p.id === DEFAULT_PROGRAM_ID) || allPrograms[0];
+  for (const w of allWorkouts) {
+    let changed = false;
+    if (!w.programId) { w.programId = fallback.id; changed = true; }
+    const program = allPrograms.find(p => p.id === w.programId) || fallback;
+    const day = getProgramDay(program, w.day);
+    w.programName = program.name;
+    w.exercises = (w.exercises || []).map(e => {
+      if (e.exerciseId) return e;
+      const match = day ? day.exercises.find(x => x.name === e.name) : null;
+      changed = true;
+      return { ...e, exerciseId: match ? match.id : `legacy-${w.day}-${e.name}`, target: e.target || (match ? match.target : "") };
     });
-    return { id, week, day, date, exercises };
-  });
+    if (changed) await dbPut("workouts", w);
+  }
+  allWorkouts = sortWorkouts(allWorkouts);
+  const setting = await dbGet("settings", "activeProgramId");
+  const active = allPrograms.find(p => p.id === (setting && setting.value) && !p.archived) || allPrograms.find(p => !p.archived) || allPrograms[0];
+  await setActiveProgram(active.id);
 }
-
 async function init() {
   document.getElementById("dateInput").value = localDateString();
+  document.getElementById("recapDate").value = localDateString();
   await openDB();
-  let existing = await dbGetAll();
-  if (existing.length === 0) {
-    for (const w of SEED_WORKOUTS) await dbPut(w);
-    existing = await dbGetAll();
-  }
-  allWorkouts = sortWorkouts(existing);
-  if (allWorkouts.length) document.getElementById("weekInput").value = Math.max(...allWorkouts.map(w => w.week || 1));
-  selectDay("B");
+  await migrateExistingData();
+  renderProgramControls();
+  const program = getProgram();
+  currentDay = getProgramDay(program, currentDay) ? currentDay : program.days[0].id;
+  document.getElementById("weekInput").value = program.currentWeek || maxWeekForProgram(program.id) || 1;
+  document.getElementById("recapWeek").value = document.getElementById("weekInput").value;
+  renderDayButtons();
+  renderForm();
+  renderProgramList();
+  renderHistory();
+  updateRecapControls();
 }
-
-function sortWorkouts(list) {
-  return list.sort((a, b) => (b.week - a.week) || (b.date || "").localeCompare(a.date || ""));
+function renderProgramControls() {
+  const activeSelect = document.getElementById("activeProgramSelect");
+  const visible = allPrograms.filter(p => !p.archived || p.id === currentProgramId);
+  activeSelect.innerHTML = visible.map(p => `<option value="${escapeAttr(p.id)}" ${p.id === currentProgramId ? "selected" : ""}>${escapeHtml(p.name)} (${p.days.length} giorni)</option>`).join("");
+  const filter = document.getElementById("filterProgram");
+  const previous = filter.value || "ALL";
+  filter.innerHTML = `<option value="ALL">Tutte le schede</option>` + allPrograms.map(p => `<option value="${escapeAttr(p.id)}">${escapeHtml(p.name)}</option>`).join("");
+  filter.value = [...filter.options].some(o => o.value === previous) ? previous : "ALL";
 }
-
-function getCurrentSession(week, day) {
-  return allWorkouts.find(w => w.week === week && w.day === day) || null;
+function renderDayButtons() {
+  const program = getProgram();
+  const cont = document.getElementById("dayButtons");
+  cont.innerHTML = program.days.map(d => `<button class="day-btn ${d.id === currentDay ? "active" : ""}" onclick="selectDay('${d.id}')">All. ${d.id}${d.title ? `<br><small>${escapeHtml(d.title)}</small>` : ""}</button>`).join("");
 }
-
-function getPreviousSession(week, day) {
-  return allWorkouts.find(w => w.day === day && w.week < week) || null;
+async function selectProgram(id) {
+  const program = getProgram(id);
+  if (!program) return;
+  await setActiveProgram(id);
+  if (!program.days.some(d => d.id === currentDay)) currentDay = program.days[0].id;
+  document.getElementById("weekInput").value = program.currentWeek || maxWeekForProgram(id) || 1;
+  document.getElementById("recapWeek").value = document.getElementById("weekInput").value;
+  renderProgramControls();
+  renderDayButtons();
+  renderForm();
+  renderProgramList();
 }
-
 function selectDay(day) {
   currentDay = day;
-  document.querySelectorAll(".day-btn").forEach((b, i) => b.classList.toggle("active", ["A","B","C","D"][i] === day));
+  renderDayButtons();
   renderForm();
 }
-
+async function changeWeek() {
+  const program = getProgram();
+  const week = Math.min(52, Math.max(1, parseInt(document.getElementById("weekInput").value, 10) || 1));
+  document.getElementById("weekInput").value = week;
+  document.getElementById("recapWeek").value = week;
+  program.currentWeek = week;
+  await saveProgram(program);
+  renderForm();
+}
+function getCurrentSession(programId, week, day) {
+  return allWorkouts.find(w => w.programId === programId && w.week === week && w.day === day) || null;
+}
+function getPreviousSession(programId, week, day) {
+  return allWorkouts
+    .filter(w => w.programId === programId && w.day === day && w.week < week)
+    .sort((a, b) => b.week - a.week || (b.date || "").localeCompare(a.date || ""))[0] || null;
+}
+function findExercise(session, templateExercise) {
+  if (!session) return null;
+  return session.exercises.find(e => e.exerciseId && e.exerciseId === templateExercise.id)
+    || session.exercises.find(e => e.name === templateExercise.name)
+    || null;
+}
 function renderForm() {
+  const program = getProgram();
+  if (!program) return;
+  const day = getProgramDay(program, currentDay);
+  currentDay = day.id;
   const week = parseInt(document.getElementById("weekInput").value, 10) || 1;
+  formProgramId = program.id;
   formWeek = week;
   formDay = currentDay;
   touchedExercises = new Set();
-  const current = getCurrentSession(week, currentDay);
-  const prevSession = getPreviousSession(week, currentDay);
+  const current = getCurrentSession(program.id, week, currentDay);
+  const prevSession = getPreviousSession(program.id, week, currentDay);
   document.getElementById("dateInput").value = current && current.date ? current.date : localDateString();
-
   const cont = document.getElementById("exercisesContainer");
+  if (!day.exercises.length) {
+    cont.innerHTML = `<div class="section-card"><h3>Giornata ${day.id} vuota</h3><p class="muted">Vai in <strong>Schede → Modifica</strong> e aggiungi gli esercizi di questa giornata.</p></div>`;
+    return;
+  }
   cont.innerHTML = "";
-  TEMPLATES[currentDay].forEach((ex, idx) => {
-    const curEx = current ? (current.exercises.find(e => e.name === ex.name) || null) : null;
-    const prevEx = prevSession ? (prevSession.exercises.find(e => e.name === ex.name) || null) : null;
+  day.exercises.forEach((ex, idx) => {
+    const curEx = findExercise(current, ex);
+    const prevEx = findExercise(prevSession, ex);
     const prevText = prevEx
       ? `Ultima volta (Sett. ${prevSession.week}): <strong>${escapeHtml(prevEx.kg || "-")} kg</strong> • <strong>${escapeHtml(prevEx.reps || "-")}</strong> • Fatica <strong>${escapeHtml(prevEx.rpe || "-")}</strong>${prevEx.note ? "<br><span style='color:#94a3b8'>" + escapeHtml(prevEx.note) + "</span>" : ""}`
-      : "Nessun dato precedente";
-
+      : "Nessun dato precedente in questa scheda";
     const kgVal = curEx ? (curEx.kg || "") : (prevEx ? (prevEx.kg || "") : "");
     const repsVal = curEx ? (curEx.reps || "") : (prevEx ? (prevEx.reps || "") : "");
     const rpeVal = curEx ? (curEx.rpe || "") : "";
     const noteVal = curEx ? (curEx.note || "") : "";
-
     const card = document.createElement("div");
     card.className = "ex-card";
     card.innerHTML = `
       <div class="ex-head">
-        <div class="ex-title">${ex.name}</div>
-        ${ex.rec > 0 ? `<button class="rec-btn" onclick="startTimer(${ex.rec})">⏱ ${ex.recLabel}</button>` : `<span class="rec-btn" style="opacity:0.6">${ex.recLabel}</span>`}
+        <div class="ex-title">${escapeHtml(ex.name)}${ex.target ? `<div class="muted">Obiettivo: ${escapeHtml(ex.target)}</div>` : ""}</div>
+        ${ex.restSec > 0 ? `<button class="rec-btn" onclick="startTimer(${Number(ex.restSec)})">⏱ ${escapeHtml(formatRest(ex.restSec, ex.restLabel))}</button>` : `<span class="rec-btn" style="opacity:0.6">${escapeHtml(ex.restLabel || ex.target || "—")}</span>`}
       </div>
       <div class="prev-ref">${prevText}</div>
       <div class="ex-grid">
@@ -465,58 +645,51 @@ function renderForm() {
         <div class="field"><label>Serie / Reps</label><input id="reps_${idx}" placeholder="3x10" value="${escapeAttr(repsVal)}" oninput="markExerciseTouched(${idx})"></div>
         <div class="field"><label>Fatica</label><input id="rpe_${idx}" placeholder="1-10" inputmode="decimal" value="${escapeAttr(rpeVal)}" oninput="markExerciseTouched(${idx})"></div>
       </div>
-      <input id="note_${idx}" placeholder="Note (es. pulite, prossima volta aumento)" value="${escapeAttr(noteVal)}" oninput="markExerciseTouched(${idx})">
-    `;
+      <input id="note_${idx}" placeholder="Note (es. pulite, prossima volta aumento)" value="${escapeAttr(noteVal)}" oninput="markExerciseTouched(${idx})">`;
     cont.appendChild(card);
   });
 }
-
-function escapeAttr(str) { return String(str || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
-function escapeHtml(str) { return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
-
 function markExerciseTouched(idx) {
   touchedExercises.add(idx);
   scheduleAutoSave();
 }
-
 function collectSessionToSave() {
+  const program = getProgram(formProgramId || currentProgramId);
   const week = formWeek || parseInt(document.getElementById("weekInput").value, 10) || 1;
-  const day = formDay || currentDay;
+  const dayId = formDay || currentDay;
+  const day = getProgramDay(program, dayId);
   const date = document.getElementById("dateInput").value || localDateString();
-  const existing = getCurrentSession(week, day);
+  const existing = getCurrentSession(program.id, week, dayId);
   if (!existing && touchedExercises.size === 0) return null;
-
-  const byName = new Map();
-  if (existing) existing.exercises.forEach(e => byName.set(e.name, { ...e }));
+  const byId = new Map();
+  if (existing) existing.exercises.forEach(e => byId.set(e.exerciseId || `name:${e.name}`, { ...e }));
   touchedExercises.forEach(idx => {
-    const ex = TEMPLATES[day][idx];
+    const ex = day.exercises[idx];
     if (!ex) return;
-    byName.set(ex.name, {
+    byId.set(ex.id, {
+      exerciseId: ex.id,
       name: ex.name,
+      target: ex.target || "",
       kg: document.getElementById(`kg_${idx}`).value.trim(),
       reps: document.getElementById(`reps_${idx}`).value.trim(),
       rpe: document.getElementById(`rpe_${idx}`).value.trim(),
       note: document.getElementById(`note_${idx}`).value.trim()
     });
   });
-
-  const exercises = TEMPLATES[day]
-    .filter(ex => byName.has(ex.name))
-    .map(ex => byName.get(ex.name));
-  // Preserve any imported exercise that is not in the current template.
-  byName.forEach((exercise, name) => {
-    if (!TEMPLATES[day].some(ex => ex.name === name)) exercises.push(exercise);
+  const exercises = day.exercises.filter(ex => byId.has(ex.id)).map(ex => byId.get(ex.id));
+  byId.forEach((exercise, key) => {
+    if (!day.exercises.some(ex => ex.id === key)) exercises.push(exercise);
   });
-
   return {
-    id: existing ? existing.id : `w${week}-${day}`,
+    id: existing ? existing.id : `${program.id}-w${week}-${dayId}`,
+    programId: program.id,
+    programName: program.name,
     week,
-    day,
+    day: dayId,
     date,
     exercises
   };
 }
-
 function scheduleAutoSave() {
   const session = collectSessionToSave();
   if (!session) {
@@ -527,7 +700,6 @@ function scheduleAutoSave() {
   clearTimeout(autoSaveTimer);
   autoSaveTimer = setTimeout(() => saveWorkout(false, session), 450);
 }
-
 async function saveWorkout(showFeedback = true, preparedSession = null) {
   const session = preparedSession || collectSessionToSave();
   if (!session) {
@@ -535,20 +707,213 @@ async function saveWorkout(showFeedback = true, preparedSession = null) {
     if (showFeedback) showToast("Modifica almeno un esercizio per salvare");
     return;
   }
-  await dbPut(session);
-  allWorkouts = sortWorkouts(await dbGetAll());
+  await dbPut("workouts", session);
+  allWorkouts = sortWorkouts(await dbGetAll("workouts"));
   document.getElementById("saveStatus").textContent = "Salvato ✓";
   if (showFeedback) showToast(`Aggiornata: Sett. ${session.week} — All. ${session.day} (${session.exercises.length} esercizi)`);
 }
-
-function formatWorkoutText(w) {
-  const lines = [`Settimana ${w.week} — Allenamento ${w.day} (${w.date})`];
-  w.exercises.forEach(e => {
-    lines.push(`- ${e.name}: ${e.kg || "-"} kg | ${e.reps || "-"} | Fatica ${e.rpe || "-"}${e.note ? " | " + e.note : ""}`);
+let editingDraft = null;
+function cloneProgram(program, newName = null, regenerateExerciseIds = false) {
+  const copy = JSON.parse(JSON.stringify(program));
+  if (newName) {
+    copy.id = uid("scheda");
+    copy.name = newName;
+    copy.archived = false;
+    copy.currentWeek = 1;
+    copy.createdAt = new Date().toISOString();
+  }
+  if (regenerateExerciseIds) copy.days.forEach(d => d.exercises.forEach(e => e.id = uid("esercizio")));
+  return copy;
+}
+function renderProgramList() {
+  const cont = document.getElementById("programList");
+  if (!cont) return;
+  cont.innerHTML = allPrograms.map(p => {
+    const sessions = allWorkouts.filter(w => w.programId === p.id).length;
+    return `<div class="section-card" style="background:rgba(15,23,42,.45);">
+      <strong>${escapeHtml(p.name)}</strong>
+      ${p.id === currentProgramId ? `<span class="badge">ATTIVA</span>` : ""}
+      ${p.archived ? `<span class="badge archived">ARCHIVIATA</span>` : ""}
+      <div class="muted">${p.days.length} giornate (${p.days.map(d => d.id).join("-")}) • settimana ${p.currentWeek || 1} • ${sessions} sessioni registrate</div>
+      <div class="actions">
+        ${p.id !== currentProgramId && !p.archived ? `<button class="btn-sm" onclick="activateProgram('${p.id}')">Attiva</button>` : ""}
+        <button class="btn-sm" onclick="openProgramEditor('${p.id}')">Modifica</button>
+        <button class="btn-sm" onclick="duplicateProgram('${p.id}')">Duplica</button>
+        ${p.id !== currentProgramId ? `<button class="btn-sm" onclick="toggleArchiveProgram('${p.id}')">${p.archived ? "Ripristina" : "Archivia"}</button>` : ""}
+        ${p.id !== currentProgramId && sessions === 0 ? `<button class="btn-danger" onclick="deleteProgram('${p.id}')">Elimina</button>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+}
+async function activateProgram(id) {
+  await selectProgram(id);
+  showToast(`Scheda attiva: ${getProgram(id).name}`);
+  switchTab("log");
+}
+async function createProgram() {
+  const name = document.getElementById("newProgramName").value.trim() || "Nuova scheda";
+  const count = Number(document.getElementById("newProgramDays").value) || 3;
+  const program = {
+    id: uid("scheda"), name, archived: false, createdAt: new Date().toISOString(), currentWeek: 1,
+    days: DAY_IDS.slice(0, count).map(id => ({ id, title: "", exercises: [] }))
+  };
+  await saveProgram(program);
+  document.getElementById("newProgramName").value = "";
+  renderProgramControls();
+  renderProgramList();
+  openProgramEditor(program.id);
+  showToast("Scheda creata: aggiungi gli esercizi");
+}
+async function duplicateProgram(id) {
+  const source = getProgram(id);
+  const copy = cloneProgram(source, `${source.name} - copia`, true);
+  await saveProgram(copy);
+  renderProgramControls();
+  renderProgramList();
+  openProgramEditor(copy.id);
+  showToast("Scheda duplicata");
+}
+async function toggleArchiveProgram(id) {
+  const program = getProgram(id);
+  program.archived = !program.archived;
+  await saveProgram(program);
+  renderProgramControls();
+  renderProgramList();
+}
+async function deleteProgram(id) {
+  const program = getProgram(id);
+  if (allWorkouts.some(w => w.programId === id)) return alert("Questa scheda ha sessioni registrate: puoi archiviarla, ma non eliminarla.");
+  if (!confirm(`Eliminare definitivamente la scheda "${program.name}"?`)) return;
+  await dbDelete("programs", id);
+  allPrograms = allPrograms.filter(p => p.id !== id);
+  if (editingProgramId === id) { editingProgramId = null; editingDraft = null; document.getElementById("programEditor").style.display = "none"; }
+  renderProgramControls();
+  renderProgramList();
+}
+function openProgramEditor(id) {
+  editingProgramId = id;
+  editingDraft = cloneProgram(getProgram(id));
+  renderProgramEditor();
+  document.getElementById("programEditor").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function collectEditorDraft() {
+  if (!editingDraft) return null;
+  const nameInput = document.getElementById("editorProgramName");
+  if (nameInput) editingDraft.name = nameInput.value.trim() || editingDraft.name;
+  editingDraft.days.forEach(day => {
+    const title = document.querySelector(`[data-day-title="${day.id}"]`);
+    if (title) day.title = title.value.trim();
+    day.exercises = [...document.querySelectorAll(`[data-editor-day="${day.id}"]`)].map(row => ({
+      id: row.dataset.exerciseId,
+      name: row.querySelector(".editor-ex-name").value.trim(),
+      target: row.querySelector(".editor-ex-target").value.trim(),
+      restSec: Math.max(0, Number(row.querySelector(".editor-ex-rest").value) || 0),
+      restLabel: ""
+    }));
   });
+  return editingDraft;
+}
+function renderProgramEditor() {
+  const cont = document.getElementById("programEditor");
+  if (!editingDraft) { cont.style.display = "none"; return; }
+  cont.style.display = "block";
+  cont.innerHTML = `
+    <h3>Modifica scheda</h3>
+    <div class="field" style="margin-bottom:10px;"><label>Nome</label><input id="editorProgramName" value="${escapeAttr(editingDraft.name)}"></div>
+    <div class="field" style="margin-bottom:10px;"><label>Numero giornate</label>
+      <select id="editorDayCount" onchange="changeEditorDayCount(this.value)">
+        ${[2,3,4,5,6].map(n => `<option value="${n}" ${editingDraft.days.length === n ? "selected" : ""}>${n} giorni (${DAY_IDS.slice(0,n).join("-")})</option>`).join("")}
+      </select>
+    </div>
+    ${editingDraft.days.map(day => `
+      <div class="editor-day">
+        <h3>Giornata ${day.id}</h3>
+        <div class="field" style="margin-bottom:10px;"><label>Titolo facoltativo</label><input data-day-title="${day.id}" value="${escapeAttr(day.title || "")}" placeholder="Es. Gambe, Push, Pull"></div>
+        ${day.exercises.map((ex, idx) => `
+          <div class="editor-exercise" data-editor-day="${day.id}" data-exercise-id="${escapeAttr(ex.id)}">
+            <div class="field editor-name"><label>Esercizio ${idx + 1}</label><input class="editor-ex-name" value="${escapeAttr(ex.name)}" placeholder="Nome esercizio"></div>
+            <div class="editor-grid">
+              <div class="field"><label>Serie / reps obiettivo</label><input class="editor-ex-target" value="${escapeAttr(ex.target || "")}" placeholder="Es. 3x8-10"></div>
+              <div class="field rest-field"><label>Recupero (secondi)</label><input class="editor-ex-rest" type="number" min="0" step="15" value="${Number(ex.restSec) || 0}"></div>
+            </div>
+            <div class="mini-actions">
+              <button class="btn-sm" onclick="moveEditorExercise('${day.id}', ${idx}, -1)">↑ Su</button>
+              <button class="btn-sm" onclick="moveEditorExercise('${day.id}', ${idx}, 1)">↓ Giù</button>
+              <button class="btn-danger" onclick="removeEditorExercise('${day.id}', ${idx})">Rimuovi</button>
+            </div>
+          </div>`).join("")}
+        <button class="btn-sec" onclick="addEditorExercise('${day.id}')">+ Aggiungi esercizio alla giornata ${day.id}</button>
+      </div>`).join("")}
+    <button class="btn-primary" onclick="saveProgramEditor(false)">Salva scheda</button>
+    <button class="btn-sec" style="margin-top:10px;" onclick="saveProgramEditor(true)">Salva e rendi attiva</button>
+    <button class="btn-sec" style="margin-top:10px;" onclick="closeProgramEditor()">Chiudi senza salvare</button>`;
+}
+function changeEditorDayCount(value) {
+  collectEditorDraft();
+  const count = Number(value);
+  if (count < editingDraft.days.length) {
+    const removed = editingDraft.days.slice(count);
+    if (removed.some(d => d.exercises.length) && !confirm("Riducendo le giornate rimuoverai anche gli esercizi delle giornate eliminate dalla scheda. Lo storico già registrato non verrà cancellato. Continuare?")) {
+      renderProgramEditor();
+      return;
+    }
+    editingDraft.days = editingDraft.days.slice(0, count);
+  } else {
+    while (editingDraft.days.length < count) editingDraft.days.push({ id: DAY_IDS[editingDraft.days.length], title: "", exercises: [] });
+  }
+  renderProgramEditor();
+}
+function addEditorExercise(dayId) {
+  collectEditorDraft();
+  const day = editingDraft.days.find(d => d.id === dayId);
+  day.exercises.push({ id: uid("esercizio"), name: "", target: "", restSec: 90, restLabel: "" });
+  renderProgramEditor();
+}
+function removeEditorExercise(dayId, idx) {
+  collectEditorDraft();
+  editingDraft.days.find(d => d.id === dayId).exercises.splice(idx, 1);
+  renderProgramEditor();
+}
+function moveEditorExercise(dayId, idx, direction) {
+  collectEditorDraft();
+  const exercises = editingDraft.days.find(d => d.id === dayId).exercises;
+  const target = idx + direction;
+  if (target < 0 || target >= exercises.length) return;
+  [exercises[idx], exercises[target]] = [exercises[target], exercises[idx]];
+  renderProgramEditor();
+}
+async function saveProgramEditor(activate = false) {
+  const program = collectEditorDraft();
+  if (!program.name.trim()) return alert("Dai un nome alla scheda.");
+  const empty = [];
+  program.days.forEach(day => day.exercises.forEach((ex, i) => { if (!ex.name) empty.push(`${day.id}${i + 1}`); }));
+  if (empty.length) return alert("Completa il nome di tutti gli esercizi oppure rimuovi le righe vuote.");
+  const existing = getProgram(program.id);
+  program.currentWeek = existing.currentWeek || 1;
+  program.archived = existing.archived || false;
+  await saveProgram(JSON.parse(JSON.stringify(program)));
+  allWorkouts.forEach(w => { if (w.programId === program.id) w.programName = program.name; });
+  renderProgramControls();
+  renderDayButtons();
+  renderForm();
+  renderProgramList();
+  renderHistory();
+  if (activate) {
+    await selectProgram(program.id);
+    switchTab("log");
+    showToast(`Scheda attiva: ${program.name}`);
+  } else showToast("Scheda salvata");
+}
+function closeProgramEditor() {
+  editingProgramId = null;
+  editingDraft = null;
+  renderProgramEditor();
+}
+function formatWorkoutText(w) {
+  const lines = [`${w.programName || programName(w.programId)} — Settimana ${w.week} — Allenamento ${w.day} (${w.date})`];
+  w.exercises.forEach(e => lines.push(`- ${e.name}${e.target ? ` [${e.target}]` : ""}: ${e.kg || "-"} kg | ${e.reps || "-"} | Fatica ${e.rpe || "-"}${e.note ? " | " + e.note : ""}`));
   return lines.join("\n");
 }
-
 async function shareOrCopyText(text, title) {
   if (navigator.share) {
     try { await navigator.share({ title, text }); return; } catch {}
@@ -556,26 +921,19 @@ async function shareOrCopyText(text, title) {
   try {
     await navigator.clipboard.writeText(text);
     showToast("Copiato negli appunti! Incolla in chat");
-  } catch {
-    prompt("Copia questo testo:", text);
-  }
+  } catch { prompt("Copia questo testo:", text); }
 }
-
 function shareSingle(id) {
   const w = allWorkouts.find(x => x.id === id);
-  if (!w) return;
-  shareOrCopyText(formatWorkoutText(w), `GymLog Sett. ${w.week}${w.day}`);
+  if (w) shareOrCopyText(formatWorkoutText(w), `GymLog Sett. ${w.week}${w.day}`);
 }
-
 function copyAllText() {
-  const text = allWorkouts.map(formatWorkoutText).join("\n\n");
-  shareOrCopyText(text, "GymLog Storico Completo");
+  shareOrCopyText(allWorkouts.map(formatWorkoutText).join("\n\n"), "GymLog Storico Completo");
 }
-
 async function mergeDuplicates() {
   const groups = {};
   allWorkouts.forEach(w => {
-    const key = `w${w.week}-${w.day}`;
+    const key = `${w.programId}-w${w.week}-${w.day}`;
     if (!groups[key]) groups[key] = [];
     groups[key].push(w);
   });
@@ -583,71 +941,69 @@ async function mergeDuplicates() {
   for (const [key, list] of Object.entries(groups)) {
     if (list.length <= 1) continue;
     mergedCount += list.length - 1;
-    const base = { id: key, week: list[0].week, day: list[0].day, date: list[0].date, exercises: [] };
-    const tmpl = TEMPLATES[base.day] || list[0].exercises;
-    base.exercises = tmpl.map((t, idx) => {
-      let best = { name: t.name, kg: "", reps: "", rpe: "", note: "" };
-      list.slice().reverse().forEach(w => {
-        const ex = w.exercises.find(e => e.name === t.name);
-        if (!ex) return;
-        if (ex.kg) best.kg = ex.kg;
-        if (ex.reps) best.reps = ex.reps;
-        if (ex.rpe) best.rpe = ex.rpe;
-        if (ex.note) best.note = ex.note;
-      });
-      return best;
-    });
-    base.exercises = base.exercises.filter(e => e.kg || e.reps || e.rpe || e.note);
-    for (const w of list) await dbDelete(w.id);
-    await dbPut(base);
+    const program = getProgram(list[0].programId);
+    const day = program ? getProgramDay(program, list[0].day) : null;
+    const byId = new Map();
+    list.slice().reverse().forEach(w => w.exercises.forEach(e => {
+      const id = e.exerciseId || `name:${e.name}`;
+      const best = byId.get(id) || { exerciseId: e.exerciseId || id, name: e.name, target: e.target || "", kg: "", reps: "", rpe: "", note: "" };
+      if (e.kg) best.kg = e.kg;
+      if (e.reps) best.reps = e.reps;
+      if (e.rpe) best.rpe = e.rpe;
+      if (e.note) best.note = e.note;
+      byId.set(id, best);
+    }));
+    let exercises = [...byId.values()].filter(e => e.kg || e.reps || e.rpe || e.note);
+    if (day) exercises.sort((a, b) => day.exercises.findIndex(x => x.id === a.exerciseId) - day.exercises.findIndex(x => x.id === b.exerciseId));
+    const base = { id: key, programId: list[0].programId, programName: program ? program.name : list[0].programName, week: list[0].week, day: list[0].day, date: list[0].date, exercises };
+    for (const w of list) await dbDelete("workouts", w.id);
+    await dbPut("workouts", base);
   }
-  allWorkouts = sortWorkouts(await dbGetAll());
+  allWorkouts = sortWorkouts(await dbGetAll("workouts"));
   renderHistory();
   showToast(mergedCount > 0 ? `Uniti ${mergedCount} duplicati!` : "Nessun duplicato trovato");
 }
-
 function renderHistory() {
-  const filter = document.getElementById("filterDay").value;
-  const list = filter === "ALL" ? allWorkouts : allWorkouts.filter(w => w.day === filter);
+  const programFilter = document.getElementById("filterProgram") ? document.getElementById("filterProgram").value : "ALL";
+  const dayFilter = document.getElementById("filterDay") ? document.getElementById("filterDay").value : "ALL";
+  let list = allWorkouts;
+  if (programFilter !== "ALL") list = list.filter(w => w.programId === programFilter);
+  if (dayFilter !== "ALL") list = list.filter(w => w.day === dayFilter);
   const cont = document.getElementById("historyContainer");
-  if (!list.length) { cont.innerHTML = "<p style='color:var(--muted)'>Nessun allenamento registrato.</p>"; return; }
+  if (!cont) return;
+  if (!list.length) { cont.innerHTML = "<p class='muted'>Nessun allenamento registrato con questi filtri.</p>"; return; }
   cont.innerHTML = list.map(w => `
     <div class="hist-card">
       <div class="hist-head">
-        <div><strong>Settimana ${w.week} — Allenamento ${w.day}</strong><div style="font-size:12px;color:var(--muted)">${w.date}</div></div>
+        <div><strong>${escapeHtml(w.programName || programName(w.programId))}</strong><br>Settimana ${w.week} — Allenamento ${w.day}<div style="font-size:12px;color:var(--muted)">${escapeHtml(w.date)}</div></div>
         <div class="hist-actions">
-          <button class="btn-sm" onclick="shareSingle('${w.id}')">Condividi</button>
-          <button class="btn-danger" onclick="deleteWorkout('${w.id}')">Elimina</button>
+          <button class="btn-sm" onclick="shareSingle('${escapeAttr(w.id)}')">Condividi</button>
+          <button class="btn-danger" onclick="deleteWorkout('${escapeAttr(w.id)}')">Elimina</button>
         </div>
       </div>
-      ${w.exercises.map(e => `
-        <div class="hist-item">
-          <strong>${escapeHtml(e.name)}</strong><br>
-          ${escapeHtml(e.kg || "-")} kg • <strong>${escapeHtml(e.reps || "-")}</strong> • Fatica: ${escapeHtml(e.rpe || "-")}${e.note ? ` • <em>${escapeHtml(e.note)}</em>` : ""}
-        </div>
-      `).join("")}
-    </div>
-  `).join("");
+      ${w.exercises.map(e => `<div class="hist-item"><strong>${escapeHtml(e.name)}</strong>${e.target ? ` <span class="muted">[${escapeHtml(e.target)}]</span>` : ""}<br>${escapeHtml(e.kg || "-")} kg • <strong>${escapeHtml(e.reps || "-")}</strong> • Fatica: ${escapeHtml(e.rpe || "-")}${e.note ? ` • <em>${escapeHtml(e.note)}</em>` : ""}</div>`).join("")}
+    </div>`).join("");
 }
-
 async function deleteWorkout(id) {
   if (!confirm("Eliminare questa sessione dallo storico?")) return;
-  await dbDelete(id);
-  allWorkouts = sortWorkouts(await dbGetAll());
+  await dbDelete("workouts", id);
+  allWorkouts = sortWorkouts(await dbGetAll("workouts"));
   renderHistory();
+  renderProgramList();
   showToast("Sessione eliminata");
 }
-
 function switchTab(tab) {
-  document.getElementById("viewLog").style.display = tab === "log" ? "block" : "none";
-  document.getElementById("viewHistory").style.display = tab === "history" ? "block" : "none";
-  document.getElementById("viewBackup").style.display = tab === "backup" ? "block" : "none";
-  document.getElementById("navLog").classList.toggle("active", tab === "log");
-  document.getElementById("navHistory").classList.toggle("active", tab === "history");
-  document.getElementById("navBackup").classList.toggle("active", tab === "backup");
+  const views = { log: "viewLog", programs: "viewPrograms", history: "viewHistory", backup: "viewBackup" };
+  const navs = { log: "navLog", programs: "navPrograms", history: "navHistory", backup: "navBackup" };
+  Object.entries(views).forEach(([key, id]) => document.getElementById(id).style.display = key === tab ? "block" : "none");
+  Object.entries(navs).forEach(([key, id]) => document.getElementById(id).classList.toggle("active", key === tab));
   if (tab === "history") renderHistory();
+  if (tab === "programs") renderProgramList();
+  if (tab === "backup") {
+    document.getElementById("recapWeek").value = document.getElementById("weekInput").value;
+    if (!document.getElementById("recapDate").value) document.getElementById("recapDate").value = localDateString();
+  }
 }
-
 function ensureTimerAudio() {
   try {
     const AudioCtor = window.AudioContext || window.webkitAudioContext;
@@ -656,7 +1012,6 @@ function ensureTimerAudio() {
     if (timerAudioCtx.state === "suspended") timerAudioCtx.resume();
   } catch {}
 }
-
 function playTimerBeep() {
   ensureTimerAudio();
   if (!timerAudioCtx) return;
@@ -676,7 +1031,6 @@ function playTimerBeep() {
     });
   } catch {}
 }
-
 function finishTimer() {
   clearInterval(timerInt);
   timerInt = null;
@@ -687,14 +1041,11 @@ function finishTimer() {
   playTimerBeep();
   if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
 }
-
 function refreshTimer() {
   if (!timerEndAt) return;
   timerSec = Math.max(0, Math.ceil((timerEndAt - Date.now()) / 1000));
-  if (timerSec <= 0) finishTimer();
-  else updateTimerUI(true);
+  if (timerSec <= 0) finishTimer(); else updateTimerUI(true);
 }
-
 function startTimer(sec) {
   ensureTimerAudio();
   clearInterval(timerInt);
@@ -703,7 +1054,6 @@ function startTimer(sec) {
   updateTimerUI(true);
   timerInt = setInterval(refreshTimer, 250);
 }
-
 function toggleTimer() {
   ensureTimerAudio();
   if (timerInt) {
@@ -714,7 +1064,6 @@ function toggleTimer() {
     updateTimerUI(false);
   } else startTimer(90);
 }
-
 function updateTimerUI(running) {
   const btn = document.getElementById("timerBtn");
   const m = Math.floor(timerSec / 60);
@@ -722,34 +1071,127 @@ function updateTimerUI(running) {
   btn.textContent = `⏱ ${m}:${s}`;
   btn.classList.toggle("running", running);
 }
-
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) refreshTimer();
-});
-
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshTimer(); });
 function showToast(msg) {
   const t = document.getElementById("toast");
   t.textContent = msg;
   t.style.display = "block";
-  setTimeout(() => t.style.display = "none", 2400);
+  setTimeout(() => t.style.display = "none", 2600);
 }
-
 async function shareOrDownloadFile(content, filename, mime) {
-  const file = new File([content], filename, { type: mime });
+  const blob = content instanceof Blob ? content : new Blob([content], { type: mime });
+  const file = new File([blob], filename, { type: mime });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: filename }); return; } catch {}
   }
-  const blob = new Blob([content], { type: mime });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = filename;
   a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
-
+function normalizeProgram(raw, index) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error(`Scheda ${index + 1}: formato non valido.`);
+  const id = String(raw.id || "").trim();
+  const name = String(raw.name || "").trim();
+  if (!id || !name) throw new Error(`Scheda ${index + 1}: id o nome mancante.`);
+  if (!Array.isArray(raw.days) || raw.days.length < 2 || raw.days.length > 6) throw new Error(`Scheda "${name}": giornate non valide.`);
+  const days = raw.days.map((day, dayIndex) => {
+    const dayId = String(day.id || DAY_IDS[dayIndex]).toUpperCase();
+    if (dayId !== DAY_IDS[dayIndex]) throw new Error(`Scheda "${name}": sequenza giornate non valida.`);
+    if (!Array.isArray(day.exercises)) throw new Error(`Scheda "${name}", giornata ${dayId}: esercizi mancanti.`);
+    return {
+      id: dayId,
+      title: String(day.title || "").trim(),
+      exercises: day.exercises.map((e, exIndex) => {
+        if (!e || !String(e.name || "").trim()) throw new Error(`Scheda "${name}", giornata ${dayId}, esercizio ${exIndex + 1}: nome mancante.`);
+        return {
+          id: String(e.id || `${id}-${dayId}-${exIndex + 1}`),
+          name: String(e.name).trim(),
+          target: String(e.target || "").trim(),
+          restSec: Math.max(0, Number(e.restSec ?? e.rec) || 0),
+          restLabel: String(e.restLabel || e.recLabel || "").trim()
+        };
+      })
+    };
+  });
+  return {
+    id, name, archived: Boolean(raw.archived),
+    createdAt: String(raw.createdAt || new Date().toISOString()),
+    currentWeek: Math.min(52, Math.max(1, Number(raw.currentWeek) || 1)),
+    days
+  };
+}
+function normalizeWorkout(raw, index, programsById, fallbackProgramId = null) {
+  const label = `Sessione ${index + 1}`;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error(`${label}: formato non valido.`);
+  const week = Number(raw.week);
+  const day = String(raw.day || "").toUpperCase();
+  const date = String(raw.date || "");
+  const programId = String(raw.programId || fallbackProgramId || "").trim();
+  const id = String(raw.id || `${programId}-w${week}-${day}`).trim();
+  if (!Number.isInteger(week) || week < 1 || week > 52) throw new Error(`${label}: settimana non valida.`);
+  if (!DAY_IDS.includes(day)) throw new Error(`${label}: allenamento non valido.`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T12:00:00Z`))) throw new Error(`${label}: data non valida.`);
+  if (!programId || !programsById.has(programId)) throw new Error(`${label}: scheda di appartenenza mancante nel backup.`);
+  if (!id) throw new Error(`${label}: identificativo mancante.`);
+  if (!Array.isArray(raw.exercises)) throw new Error(`${label}: esercizi mancanti.`);
+  const program = programsById.get(programId);
+  const programDay = getProgramDay(program, day);
+  const exercises = raw.exercises.map((e, exIndex) => {
+    if (!e || typeof e !== "object" || !String(e.name || "").trim()) throw new Error(`${label}, esercizio ${exIndex + 1}: nome mancante.`);
+    const match = programDay ? programDay.exercises.find(x => x.id === e.exerciseId || x.name === e.name) : null;
+    return {
+      exerciseId: String(e.exerciseId || (match ? match.id : `legacy-${day}-${e.name}`)),
+      name: String(e.name).trim(),
+      target: String(e.target || (match ? match.target : "")).trim(),
+      kg: String(e.kg ?? "").trim(),
+      reps: String(e.reps ?? "").trim(),
+      rpe: String(e.rpe ?? "").trim(),
+      note: String(e.note ?? "").trim()
+    };
+  });
+  return { id, programId, programName: program.name, week, day, date, exercises };
+}
+function normalizeBackup(data) {
+  if (Array.isArray(data)) {
+    if (!data.length) throw new Error("Il backup non contiene sessioni.");
+    const fallback = allPrograms.find(p => p.id === DEFAULT_PROGRAM_ID) || allPrograms[0];
+    const programsById = new Map(allPrograms.map(p => [p.id, p]));
+    const workouts = data.map((w, i) => normalizeWorkout(w, i, programsById, fallback.id));
+    const ids = new Set();
+    workouts.forEach(w => { if (ids.has(w.id)) throw new Error("Il backup contiene sessioni duplicate."); ids.add(w.id); });
+    return { programs: [], workouts, activeProgramId: null, legacy: true };
+  }
+  if (!data || typeof data !== "object" || !Array.isArray(data.programs) || !Array.isArray(data.workouts)) {
+    throw new Error("Formato backup non riconosciuto.");
+  }
+  if (!data.programs.length) throw new Error("Il backup non contiene schede.");
+  const programs = data.programs.map(normalizeProgram);
+  const programIds = new Set();
+  programs.forEach(p => { if (programIds.has(p.id)) throw new Error("Il backup contiene schede duplicate."); programIds.add(p.id); });
+  const programsById = new Map(programs.map(p => [p.id, p]));
+  const workouts = data.workouts.map((w, i) => normalizeWorkout(w, i, programsById));
+  const workoutIds = new Set();
+  workouts.forEach(w => { if (workoutIds.has(w.id)) throw new Error("Il backup contiene sessioni duplicate."); workoutIds.add(w.id); });
+  return {
+    programs,
+    workouts,
+    activeProgramId: programsById.has(data.activeProgramId) ? data.activeProgramId : null,
+    legacy: false
+  };
+}
 function exportJSON() {
-  shareOrDownloadFile(JSON.stringify(allWorkouts, null, 2), "GymLog_Backup.json", "application/json");
+  const backup = {
+    app: "GymLog",
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    activeProgramId: currentProgramId,
+    programs: allPrograms,
+    workouts: allWorkouts
+  };
+  shareOrDownloadFile(JSON.stringify(backup, null, 2), "GymLog_Backup.json", "application/json");
 }
-
 function importJSON(ev) {
   const file = ev.target.files[0];
   ev.target.value = "";
@@ -757,28 +1199,37 @@ function importJSON(ev) {
   const reader = new FileReader();
   reader.onload = async e => {
     try {
-      const workouts = normalizeImportedWorkouts(JSON.parse(e.target.result));
-      const existingIds = new Set(allWorkouts.map(w => w.id));
-      const overwriteCount = workouts.filter(w => existingIds.has(w.id)).length;
-      const weeks = workouts.map(w => w.week);
+      const backup = normalizeBackup(JSON.parse(e.target.result));
+      const existingWorkoutIds = new Set(allWorkouts.map(w => w.id));
+      const existingProgramIds = new Set(allPrograms.map(p => p.id));
+      const overwriteWorkouts = backup.workouts.filter(w => existingWorkoutIds.has(w.id)).length;
+      const overwritePrograms = backup.programs.filter(p => existingProgramIds.has(p.id)).length;
       const message = [
-        `Backup valido: ${workouts.length} sessioni (settimane ${Math.min(...weeks)}-${Math.max(...weeks)}).`,
-        overwriteCount
-          ? `${overwriteCount} sessioni già presenti verranno sovrascritte.`
-          : "Nessuna sessione esistente verrà sovrascritta.",
+        backup.legacy
+          ? `Backup precedente valido: ${backup.workouts.length} sessioni, assegnate alla scheda attuale.`
+          : `Backup valido: ${backup.programs.length} schede e ${backup.workouts.length} sessioni.`,
+        overwritePrograms ? `${overwritePrograms} schede già presenti verranno aggiornate.` : "Nessuna scheda esistente verrà sovrascritta.",
+        overwriteWorkouts ? `${overwriteWorkouts} sessioni già presenti verranno sovrascritte.` : "Nessuna sessione esistente verrà sovrascritta.",
         "",
         "Prima di continuare, se non l'hai già fatto, esporta un backup attuale.",
         "Vuoi importare questo file?"
       ].join("\n");
-      if (!confirm(message)) {
-        showToast("Importazione annullata");
-        return;
-      }
-      for (const w of workouts) await dbPut(w);
-      allWorkouts = sortWorkouts(await dbGetAll());
-      showToast(`Backup importato: ${workouts.length} sessioni`);
+      if (!confirm(message)) { showToast("Importazione annullata"); return; }
+      for (const p of backup.programs) await dbPut("programs", p);
+      for (const w of backup.workouts) await dbPut("workouts", w);
+      allPrograms = await dbGetAll("programs");
+      allWorkouts = sortWorkouts(await dbGetAll("workouts"));
+      if (backup.activeProgramId) await setActiveProgram(backup.activeProgramId);
+      else if (!allPrograms.some(p => p.id === currentProgramId)) await setActiveProgram(allPrograms[0].id);
+      const program = getProgram();
+      if (!program.days.some(d => d.id === currentDay)) currentDay = program.days[0].id;
+      document.getElementById("weekInput").value = program.currentWeek || maxWeekForProgram(program.id) || 1;
+      renderProgramControls();
+      renderDayButtons();
       renderForm();
+      renderProgramList();
       renderHistory();
+      showToast(`Backup importato: ${backup.workouts.length} sessioni`);
     } catch (error) {
       alert(`Backup non importato. ${error && error.message ? error.message : "File JSON non valido."}`);
     }
@@ -786,15 +1237,216 @@ function importJSON(ev) {
   reader.onerror = () => alert("Impossibile leggere il file selezionato.");
   reader.readAsText(file);
 }
-
 function exportCSV() {
-  const rows = [["Settimana","Allenamento","Data","Esercizio","Carico","Serie/Reps","Fatica","Note"]];
+  const rows = [["Scheda", "Settimana", "Allenamento", "Data", "Esercizio", "Obiettivo", "Carico", "Serie/Reps", "Fatica", "Note"]];
   allWorkouts.forEach(w => w.exercises.forEach(e => {
-    rows.push([w.week, w.day, w.date, e.name, e.kg, e.reps, e.rpe, e.note].map(v => `"${String(v||"").replace(/"/g,'""')}"`));
+    rows.push([w.programName || programName(w.programId), w.week, w.day, w.date, e.name, e.target || "", e.kg, e.reps, e.rpe, e.note]
+      .map(v => `"${String(v ?? "").replace(/"/g, '""')}"`));
   }));
   shareOrDownloadFile(rows.map(r => r.join(",")).join("\n"), "GymLog.csv", "text/csv;charset=utf-8");
 }
+function updateRecapControls() {
+  const period = document.getElementById("recapPeriod").value;
+  document.getElementById("recapWeekField").style.display = period === "week" ? "block" : "none";
+  document.getElementById("recapDateField").style.display = period === "week" ? "none" : "block";
+}
+function recapSelection() {
+  const period = document.getElementById("recapPeriod").value;
+  const scope = document.getElementById("recapScope").value;
+  const week = Math.min(52, Math.max(1, parseInt(document.getElementById("recapWeek").value, 10) || 1));
+  const refDate = document.getElementById("recapDate").value || localDateString();
+  let workouts = allWorkouts.filter(w => scope === "all" || w.programId === currentProgramId);
+  let title, filenamePart;
+  if (period === "week") {
+    workouts = workouts.filter(w => w.week === week);
+    title = `Recap settimana ${week}`;
+    filenamePart = `Settimana_${week}`;
+  } else if (period === "month") {
+    const ym = refDate.slice(0, 7);
+    workouts = workouts.filter(w => (w.date || "").startsWith(ym));
+    const monthName = new Intl.DateTimeFormat("it-IT", { month: "long", year: "numeric", timeZone: "Europe/Rome" }).format(new Date(`${refDate}T12:00:00Z`));
+    title = `Recap ${monthName}`;
+    filenamePart = ym;
+  } else {
+    const year = refDate.slice(0, 4);
+    workouts = workouts.filter(w => (w.date || "").startsWith(year));
+    title = `Recap anno ${year}`;
+    filenamePart = year;
+  }
+  workouts = workouts.slice().sort((a, b) =>
+    (a.date || "").localeCompare(b.date || "") ||
+    String(a.programName || "").localeCompare(String(b.programName || "")) ||
+    a.week - b.week || String(a.day).localeCompare(String(b.day)));
+  const scopeLabel = scope === "all" ? "Tutte le schede" : getProgram().name;
+  return { period, scope, week, refDate, workouts, title, filenamePart, scopeLabel };
+}
+function parseKg(value) {
+  const match = String(value || "").replace(",", ".").match(/\d+(?:\.\d+)?/);
+  return match ? Number(match[0]) : null;
+}
+function buildRecapLines(selection) {
+  const { workouts, title, scopeLabel } = selection;
+  const lines = [];
+  const add = (text = "", style = "normal") => lines.push({ text, style });
+  add("GymLog", "title");
+  add(title, "h1");
+  add(`${scopeLabel} • Generato il ${localDateString()}`, "muted");
+  add("", "spacer");
+  if (!workouts.length) {
+    add("Nessuna sessione registrata nel periodo selezionato.", "normal");
+    return lines;
+  }
+  const dates = [...new Set(workouts.map(w => w.date))].sort();
+  const exerciseCount = workouts.reduce((sum, w) => sum + w.exercises.length, 0);
+  const programs = [...new Set(workouts.map(w => w.programName || programName(w.programId)))];
+  const weeks = [...new Set(workouts.map(w => `${w.programName || programName(w.programId)} - sett. ${w.week}`))];
+  add("Riepilogo", "h1");
+  add(`Sessioni: ${workouts.length} • Giorni di allenamento: ${dates.length} • Esercizi registrati: ${exerciseCount}`);
+  add(`Periodo coperto: ${dates[0]} - ${dates[dates.length - 1]}`);
+  add(`Schede: ${programs.join(", ")}`);
+  add(`Settimane incluse: ${weeks.join("; ")}`);
+  const byDay = {};
+  workouts.forEach(w => byDay[w.day] = (byDay[w.day] || 0) + 1);
+  add(`Sessioni per giornata: ${Object.entries(byDay).sort().map(([d, n]) => `${d}: ${n}`).join(" • ")}`);
+  add("", "spacer");
 
+  const exerciseStats = new Map();
+  workouts.forEach(w => w.exercises.forEach(e => {
+    const key = `${w.programId}|${e.exerciseId || e.name}`;
+    const stat = exerciseStats.get(key) || {
+      program: w.programName || programName(w.programId), name: e.name, count: 0,
+      maxKg: null, lastDate: "", lastKg: "", lastReps: ""
+    };
+    stat.count++;
+    const kg = parseKg(e.kg);
+    if (kg !== null && (stat.maxKg === null || kg > stat.maxKg)) stat.maxKg = kg;
+    if ((w.date || "") >= stat.lastDate) {
+      stat.lastDate = w.date;
+      stat.lastKg = e.kg || "-";
+      stat.lastReps = e.reps || "-";
+    }
+    exerciseStats.set(key, stat);
+  }));
+  add("Progressi per esercizio", "h1");
+  [...exerciseStats.values()]
+    .sort((a, b) => a.program.localeCompare(b.program) || a.name.localeCompare(b.name))
+    .forEach(s => add(`${s.name} (${s.program}): ${s.count} volte • carico max ${s.maxKg === null ? "-" : s.maxKg + " kg"} • ultimo ${s.lastDate}: ${s.lastKg} kg, ${s.lastReps}`));
+  add("", "spacer");
+  add("Dettaglio sessioni", "h1");
+  workouts.forEach(w => {
+    add(`${w.date} • ${w.programName || programName(w.programId)} • Settimana ${w.week} • Allenamento ${w.day}`, "h2");
+    if (!w.exercises.length) add("Nessun esercizio registrato.", "muted");
+    w.exercises.forEach(e => {
+      add(`- ${e.name}${e.target ? ` [obiettivo ${e.target}]` : ""}: ${e.kg || "-"} kg | ${e.reps || "-"} | Fatica ${e.rpe || "-"}${e.note ? " | " + e.note : ""}`);
+    });
+    add("", "spacer");
+  });
+  return lines;
+}
+function pdfSafeText(text) {
+  return String(text ?? "")
+    .replace(/[•·]/g, "-")
+    .replace(/[—–]/g, "-")
+    .replace(/[’‘]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/✓/g, "")
+    .replace(/⏱/g, "")
+    .replace(/€/g, "EUR");
+}
+function wrapPdfText(text, maxChars) {
+  const words = pdfSafeText(text).split(/\s+/).filter(Boolean);
+  if (!words.length) return [""];
+  const lines = [];
+  let current = "";
+  words.forEach(word => {
+    if (word.length > maxChars) {
+      if (current) lines.push(current);
+      for (let i = 0; i < word.length; i += maxChars) lines.push(word.slice(i, i + maxChars));
+      current = "";
+    } else if (!current) current = word;
+    else if ((current + " " + word).length <= maxChars) current += " " + word;
+    else { lines.push(current); current = word; }
+  });
+  if (current) lines.push(current);
+  return lines;
+}
+function createPdfBlob(lines) {
+  const styles = {
+    title: { font: "F2", size: 22, leading: 27, chars: 42 },
+    h1: { font: "F2", size: 15, leading: 20, chars: 62 },
+    h2: { font: "F2", size: 11.5, leading: 15, chars: 82 },
+    normal: { font: "F1", size: 10.5, leading: 14, chars: 92 },
+    muted: { font: "F1", size: 9.5, leading: 13, chars: 100 },
+    spacer: { font: "F1", size: 6, leading: 8, chars: 100 }
+  };
+  const rendered = [];
+  lines.forEach(line => {
+    const style = styles[line.style] || styles.normal;
+    wrapPdfText(line.text, style.chars).forEach(text => rendered.push({ text, ...style }));
+  });
+  const pages = [];
+  let page = [];
+  let y = 792;
+  rendered.forEach(line => {
+    if (y - line.leading < 52 && page.length) {
+      pages.push(page);
+      page = [];
+      y = 792;
+    }
+    y -= line.leading;
+    page.push({ ...line, y });
+  });
+  if (page.length || !pages.length) pages.push(page);
+
+  const objects = [];
+  const addObject = content => { objects.push(content); return objects.length; };
+  const catalogId = 1, pagesId = 2, fontRegularId = 3, fontBoldId = 4;
+  objects[catalogId - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
+  objects[fontRegularId - 1] = `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>`;
+  objects[fontBoldId - 1] = `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>`;
+  const pageIds = [];
+  pages.forEach((pageLines, pageIndex) => {
+    const commands = [];
+    pageLines.forEach(line => {
+      if (!line.text) return;
+      const escaped = line.text.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+      commands.push(`BT /${line.font} ${line.size} Tf 48 ${line.y.toFixed(1)} Td (${escaped}) Tj ET`);
+    });
+    commands.push(`BT /F1 8 Tf 48 30 Td (GymLog - pagina ${pageIndex + 1} di ${pages.length}) Tj ET`);
+    const stream = commands.join("\n");
+    const contentId = addObject(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+    const pageId = addObject(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${fontRegularId} 0 R /F2 ${fontBoldId} 0 R >> >> /Contents ${contentId} 0 R >>`);
+    pageIds.push(pageId);
+  });
+  objects[pagesId - 1] = `<< /Type /Pages /Kids [${pageIds.map(id => `${id} 0 R`).join(" ")}] /Count ${pageIds.length} >>`;
+
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  objects.forEach((content, i) => {
+    offsets[i + 1] = pdf.length;
+    pdf += `${i + 1} 0 obj\n${content}\nendobj\n`;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) pdf += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  const bytes = new Uint8Array(pdf.length);
+  for (let i = 0; i < pdf.length; i++) {
+    const code = pdf.charCodeAt(i);
+    bytes[i] = code <= 255 ? code : 63;
+  }
+  return new Blob([bytes], { type: "application/pdf" });
+}
+async function exportRecapPDF() {
+  const selection = recapSelection();
+  if (!selection.workouts.length) {
+    alert("Nessuna sessione trovata nel periodo selezionato. Controlla settimana, data e scheda inclusa.");
+    return;
+  }
+  const blob = createPdfBlob(buildRecapLines(selection));
+  await shareOrDownloadFile(blob, `GymLog_Recap_${selection.filenamePart}.pdf`, "application/pdf");
+  showToast("Recap PDF generato");
+}
 init();
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("service-worker.js").catch(() => {}));
