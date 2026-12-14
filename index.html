@@ -224,7 +224,7 @@
 <header>
   <div>
     <h1>GymLog <span id="saveStatus" class="status-badge"></span></h1>
-    <small>Allenamenti • IndexedDB • v1.2</small>
+    <small>Allenamenti • IndexedDB • v1.3</small>
   </div>
   <button id="timerBtn" class="timer-pill" onclick="toggleTimer()">⏱ 1:30</button>
 </header>
@@ -297,6 +297,33 @@
 
 <main class="container" id="viewBackup" style="display:none;">
   <div class="section-card">
+    <h2>Analisi AI settimanale</h2>
+    <p class="muted">Prepara un testo completo da incollare in una chat AI: feedback sulle singole giornate, valutazione della settimana e proposte per carichi e ripetizioni della prossima.</p>
+    <div class="recap-grid">
+      <div class="field">
+        <label>Settimana da analizzare</label>
+        <input type="number" id="aiWeek" value="1" min="1" max="52">
+      </div>
+      <div class="field">
+        <label>Confronto con settimane precedenti</label>
+        <select id="aiPreviousWeeks">
+          <option value="0">Nessuna</option>
+          <option value="1">1 settimana</option>
+          <option value="2">2 settimane</option>
+          <option value="3" selected>3 settimane</option>
+          <option value="4">4 settimane</option>
+        </select>
+      </div>
+    </div>
+    <div class="field" style="margin-bottom:10px;">
+      <label>Contesto aggiuntivo (facoltativo)</label>
+      <textarea id="aiContext" rows="3" placeholder="Es. obiettivo, sonno, dolori, esercizi da non modificare, attrezzatura disponibile"></textarea>
+    </div>
+    <button class="btn-primary" onclick="copyAiAnalysis()">Copia analisi AI</button>
+    <p class="muted">Usa la scheda attiva. Dopo aver copiato, incolla il testo nella chat AI che preferisci.</p>
+  </div>
+
+  <div class="section-card">
     <h2>Recap PDF</h2>
     <p class="muted">Genera un PDF completo con riepilogo, esercizi, carichi, serie/reps, fatica e note. Per la settimana usa il numero qui sotto; per mese e anno usa la data di riferimento.</p>
     <div class="recap-grid">
@@ -329,7 +356,7 @@
 
   <div class="section-card">
     <h2>Database &amp; Condivisione</h2>
-    <p class="muted">Il backup JSON v1.2 include schede e allenamenti. Puoi ancora importare i backup precedenti.</p>
+    <p class="muted">Il backup JSON include schede e allenamenti. Puoi ancora importare i backup precedenti.</p>
     <button class="btn-sec" onclick="copyAllText()">Copia Tutto lo Storico (Testo)</button>
     <button class="btn-sec" onclick="mergeDuplicates()">Unisci Eventuali Duplicati (Scheda/Sett./Giorno)</button>
     <button class="btn-sec" onclick="exportCSV()">Esporta / Condividi CSV</button>
@@ -543,6 +570,7 @@ async function init() {
   currentDay = getProgramDay(program, currentDay) ? currentDay : program.days[0].id;
   document.getElementById("weekInput").value = program.currentWeek || maxWeekForProgram(program.id) || 1;
   document.getElementById("recapWeek").value = document.getElementById("weekInput").value;
+  document.getElementById("aiWeek").value = document.getElementById("weekInput").value;
   renderDayButtons();
   renderForm();
   renderProgramList();
@@ -570,6 +598,7 @@ async function selectProgram(id) {
   if (!program.days.some(d => d.id === currentDay)) currentDay = program.days[0].id;
   document.getElementById("weekInput").value = program.currentWeek || maxWeekForProgram(id) || 1;
   document.getElementById("recapWeek").value = document.getElementById("weekInput").value;
+  document.getElementById("aiWeek").value = document.getElementById("weekInput").value;
   renderProgramControls();
   renderDayButtons();
   renderForm();
@@ -585,6 +614,7 @@ async function changeWeek() {
   const week = Math.min(52, Math.max(1, parseInt(document.getElementById("weekInput").value, 10) || 1));
   document.getElementById("weekInput").value = week;
   document.getElementById("recapWeek").value = week;
+  document.getElementById("aiWeek").value = week;
   program.currentWeek = week;
   await saveProgram(program);
   renderForm();
@@ -1001,6 +1031,7 @@ function switchTab(tab) {
   if (tab === "programs") renderProgramList();
   if (tab === "backup") {
     document.getElementById("recapWeek").value = document.getElementById("weekInput").value;
+  document.getElementById("aiWeek").value = document.getElementById("weekInput").value;
     if (!document.getElementById("recapDate").value) document.getElementById("recapDate").value = localDateString();
   }
 }
@@ -1245,6 +1276,136 @@ function exportCSV() {
   }));
   shareOrDownloadFile(rows.map(r => r.join(",")).join("\n"), "GymLog.csv", "text/csv;charset=utf-8");
 }
+
+function aiNumber(value) {
+  const match = String(value ?? "").replace(",", ".").match(/-?\d+(?:\.\d+)?/);
+  return match ? Number(match[0]) : null;
+}
+function aiFormatNumber(value) {
+  if (value === null || value === undefined || Number.isNaN(value)) return "-";
+  return Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100).replace(".", ",");
+}
+function aiExerciseKey(exercise) {
+  return exercise.exerciseId || `name:${exercise.name}`;
+}
+function aiSessionLines(session) {
+  const lines = [`### Allenamento ${session.day} — ${session.date || "data non registrata"} — Settimana ${session.week}`];
+  if (!session.exercises.length) lines.push("- Nessun esercizio registrato.");
+  session.exercises.forEach(e => {
+    lines.push(`- ${e.name}${e.target ? ` | obiettivo: ${e.target}` : ""} | carico: ${e.kg || "-"} kg | serie/reps: ${e.reps || "-"} | fatica/RPE: ${e.rpe || "-"}${e.note ? ` | note: ${e.note}` : ""}`);
+  });
+  return lines;
+}
+function buildAiAnalysisText(program, week, previousWeeks, context, workouts = allWorkouts) {
+  const inProgram = workouts.filter(w => w.programId === program.id);
+  const current = inProgram.filter(w => Number(w.week) === week)
+    .sort((a, b) => String(a.day).localeCompare(String(b.day)) || String(a.date || "").localeCompare(String(b.date || "")));
+  if (!current.length) return "";
+  const firstPreviousWeek = Math.max(1, week - previousWeeks);
+  const previous = previousWeeks > 0
+    ? inProgram.filter(w => Number(w.week) >= firstPreviousWeek && Number(w.week) < week)
+        .sort((a, b) => Number(a.week) - Number(b.week) || String(a.day).localeCompare(String(b.day)) || String(a.date || "").localeCompare(String(b.date || "")))
+    : [];
+  const completedDays = new Set(current.map(w => w.day));
+  const missingDays = program.days.map(d => d.id).filter(day => !completedDays.has(day));
+  const rpeValues = current.flatMap(w => w.exercises.map(e => aiNumber(e.rpe))).filter(v => v !== null);
+  const averageRpe = rpeValues.length ? rpeValues.reduce((sum, v) => sum + v, 0) / rpeValues.length : null;
+  const exerciseCount = current.reduce((sum, w) => sum + w.exercises.length, 0);
+
+  const previousByExercise = new Map();
+  previous.forEach(session => session.exercises.forEach(e => {
+    previousByExercise.set(aiExerciseKey(e), { session, exercise: e });
+  }));
+  const comparisons = [];
+  current.forEach(session => session.exercises.forEach(e => {
+    const prior = previousByExercise.get(aiExerciseKey(e));
+    if (!prior) return;
+    const kg = aiNumber(e.kg);
+    const priorKg = aiNumber(prior.exercise.kg);
+    const rpe = aiNumber(e.rpe);
+    const priorRpe = aiNumber(prior.exercise.rpe);
+    const kgDelta = kg !== null && priorKg !== null ? kg - priorKg : null;
+    const rpeDelta = rpe !== null && priorRpe !== null ? rpe - priorRpe : null;
+    comparisons.push(`- ${e.name} (${session.day}): carico ${prior.exercise.kg || "-"} → ${e.kg || "-"} kg${kgDelta === null ? "" : ` (${kgDelta > 0 ? "+" : ""}${aiFormatNumber(kgDelta)} kg)`}; serie/reps ${prior.exercise.reps || "-"} → ${e.reps || "-"}; RPE ${prior.exercise.rpe || "-"} → ${e.rpe || "-"}${rpeDelta === null ? "" : ` (${rpeDelta > 0 ? "+" : ""}${aiFormatNumber(rpeDelta)})`} [confronto con settimana ${prior.session.week}]`);
+  }));
+
+  const lines = [
+    "Sei un coach di allenamento con i pesi. Analizza la mia settimana di allenamento e aiutami a decidere come impostare la prossima.",
+    "",
+    "## Istruzioni per l'analisi",
+    "1. Dai un feedback specifico per ogni giornata registrata: cosa è andato bene, cosa è rimasto indietro e quali segnali emergono da carichi, ripetizioni, RPE e note.",
+    "2. Valuta la settimana nel complesso: progressione, volume, fatica, costanza, eventuali stalli o cali e giornate mancanti.",
+    "3. Confronta gli esercizi con le settimane precedenti incluse, senza inventare dati mancanti. Se i dati non bastano per una conclusione, dichiaralo.",
+    "4. Proponi la settimana successiva esercizio per esercizio in una tabella con: giornata, esercizio, decisione (aumenta / mantieni / riduci / aggiungi reps / scarica), carico consigliato, serie e reps consigliate, RPE obiettivo e motivo.",
+    "5. Sii prudente con gli aumenti: suggerisci incrementi piccoli e realistici. Non aumentare automaticamente tutto; distingui esercizi pronti a progredire da quelli da consolidare.",
+    "6. Segnala eventuali problemi di recupero o fatica eccessiva solo se supportati dai dati. Non fare diagnosi mediche; se emergono dolore o sintomi, consiglia di fermarsi e rivolgersi a un professionista.",
+    "7. Chiudi con le 3 priorità più importanti per la prossima settimana e, solo se indispensabile, massimo 3 domande di chiarimento.",
+    "",
+    "## Contesto",
+    `- Scheda attiva: ${program.name}`,
+    `- Struttura: ${program.days.length} giornate (${program.days.map(d => d.id).join("-")})`,
+    `- Settimana da analizzare: ${week}`,
+    `- Settimane precedenti incluse per confronto: ${previousWeeks ? `${firstPreviousWeek}-${week - 1}` : "nessuna"}`,
+    `- Sessioni registrate nella settimana: ${current.length}`,
+    `- Giornate registrate: ${[...completedDays].sort().join(", ") || "nessuna"}`,
+    `- Giornate non registrate: ${missingDays.join(", ") || "nessuna"}`,
+    `- Esercizi registrati: ${exerciseCount}`,
+    `- RPE medio degli esercizi con valore numerico: ${averageRpe === null ? "non disponibile" : aiFormatNumber(averageRpe)}`
+  ];
+  if (context && context.trim()) lines.push(`- Contesto aggiuntivo fornito da me: ${context.trim()}`);
+  lines.push("", "## Struttura della scheda");
+  program.days.forEach(day => {
+    lines.push(`### Giornata ${day.id}${day.title ? ` — ${day.title}` : ""}`);
+    if (!day.exercises.length) lines.push("- Nessun esercizio impostato.");
+    day.exercises.forEach(e => lines.push(`- ${e.name}${e.target ? ` | obiettivo: ${e.target}` : ""}${e.restSec ? ` | recupero: ${e.restSec} secondi` : ""}`));
+  });
+  lines.push("", `## Settimana ${week} da analizzare`);
+  current.forEach(session => lines.push(...aiSessionLines(session), ""));
+  if (comparisons.length) {
+    lines.push("## Confronti automatici con l'ultima occorrenza precedente", ...comparisons, "");
+  }
+  if (previous.length) {
+    lines.push("## Settimane precedenti per confronto");
+    previous.forEach(session => lines.push(...aiSessionLines(session), ""));
+  } else if (previousWeeks > 0) {
+    lines.push("## Settimane precedenti per confronto", "Nessuna sessione precedente trovata nell'intervallo selezionato.", "");
+  }
+  lines.push("## Formato della risposta", "Rispondi in italiano, in modo concreto e leggibile. Evita consigli generici: ogni proposta deve riferirsi ai dati sopra.");
+  return lines.join("\n").trim();
+}
+async function copyTextToClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {}
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  document.body.appendChild(textarea);
+  textarea.select();
+  textarea.setSelectionRange(0, textarea.value.length);
+  let copied = false;
+  try { copied = document.execCommand("copy"); } catch {}
+  textarea.remove();
+  return copied;
+}
+async function copyAiAnalysis() {
+  const program = getProgram();
+  const week = Math.min(52, Math.max(1, parseInt(document.getElementById("aiWeek").value, 10) || 1));
+  const previousWeeks = Math.min(4, Math.max(0, parseInt(document.getElementById("aiPreviousWeeks").value, 10) || 0));
+  const context = document.getElementById("aiContext").value;
+  document.getElementById("aiWeek").value = week;
+  const text = buildAiAnalysisText(program, week, previousWeeks, context);
+  if (!text) {
+    alert(`Nessuna sessione trovata per la scheda attiva nella settimana ${week}. Controlla scheda e numero di settimana.`);
+    return;
+  }
+  if (await copyTextToClipboard(text)) showToast("Analisi AI copiata: incollala in chat");
+  else prompt("Copia questo testo e incollalo nella chat AI:", text);
+}
+
 function updateRecapControls() {
   const period = document.getElementById("recapPeriod").value;
   document.getElementById("recapWeekField").style.display = period === "week" ? "block" : "none";

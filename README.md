@@ -2,6 +2,11 @@
 
 Applicazione web statica per registrare gli allenamenti A-D, consultare lo storico e gestire backup JSON/CSV.
 
+## Versione 1.3
+
+- Pulsante **Copia analisi AI** in Export: prepara un testo pronto da incollare in una chat AI con la settimana selezionata, confronto con fino a 4 settimane precedenti, contesto facoltativo e richiesta di feedback per giornata, valutazione settimanale e proposte per la settimana successiva
+- Nessun invio automatico dei dati: il testo viene solo copiato negli appunti
+
 ## Versione 1.2
 
 - Più schede salvate, ciascuna con 2-6 giornate (per esempio A-B-C oppure A-B-C-D)
